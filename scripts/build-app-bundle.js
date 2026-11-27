@@ -137,6 +137,31 @@ function stripThirdParty(text) {
   return { text, removed };
 }
 
+/**
+ * Rewrite root-relative URLs to paths relative to the page.
+ *
+ * The WebView loads the bundle over a file:// origin, where "/assets/js/x.js"
+ * resolves against the device root rather than the bundle, so root-relative
+ * refs silently 404 inside the app - the toolbar script and page stylesheet
+ * among them. Only refs whose target the bundle actually ships are rewritten:
+ * a link to something missing is equally broken either way, and leaving it
+ * absolute keeps the "could not be resolved" warning truthful. The rewrite is
+ * scoped to attribute syntax inside a tag so JS string assignments are left
+ * alone, and the follow-up ref walk then copies the now-relative target.
+ */
+function rewriteRootRelative(text, sourceRel) {
+  const dir = path.posix.dirname(sourceRel.split(path.sep).join('/'));
+  return text.replace(/(<[^>]*?\b(?:href|src)\s*=\s*)(["'])(\/[^"']*)\2/gi, (whole, lead, quote, url) => {
+    const cut = url.search(/[?#]/);
+    const pathPart = cut === -1 ? url : url.slice(0, cut);
+    const tail = cut === -1 ? '' : url.slice(cut);
+    const target = safeDecode(pathPart).replace(/^\/+/, '') || 'index.html';
+    if (!fs.existsSync(path.join(SRC, target))) return whole;
+    const rel = path.posix.relative(dir === '.' ? '' : dir, target) || path.posix.basename(target);
+    return lead + quote + rel + tail + quote;
+  });
+}
+
 function copyFile(relPath) {
   const normalised = path.normalize(relPath).replace(/\\/g, '/');
   if (copied.has(normalised)) return;
@@ -162,7 +187,7 @@ function copyFile(relPath) {
     if (clean.removed) {
       stripped.push(normalised + ' (' + clean.removed + ' script block' + (clean.removed === 1 ? '' : 's') + ')');
     }
-    text = retargetJson(inlineLocalScripts(clean.text));
+    text = rewriteRootRelative(retargetJson(inlineLocalScripts(clean.text)), source);
     fs.writeFileSync(to, text);
   } else if (ext === '.json') {
     // Metro treats .json as a source module, so it cannot be shipped as a file. The
