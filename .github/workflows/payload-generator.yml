@@ -1,0 +1,48 @@
+name: Payload generator
+
+# The iOS payload and the Android asset tree are produced by one generator, so a
+# rule fixed for one app is fixed for both. That generator lives in the website
+# repo (scripts/build_app_payload.py) and is vendored here as
+# scripts/app_payload.py, because `npm run build:app` has to work in a clone of
+# this repo alone.
+#
+# Vendoring is only safe if drift is loud. scripts/app_payload.sha256 records the
+# hash of the canonical file this copy came from; --check compares the two and
+# fails on a mismatch. Running here, with no website checkout beside it, that is
+# the drift this can see: the copy being edited in place. The complementary
+# check runs where the canonical file is, and fails when a vendored copy there
+# is behind it.
+#
+# The build step is the other half of the same guarantee: it proves the committed
+# website mirror (TimerHaven/assets/www) is enough on its own, which is what a
+# fresh clone has. It needs no npm install - the bundle script is plain Node.
+#
+# To fix a failure: edit the rules in the website repo, run
+#   python scripts/build_app_payload.py --install
+# and commit the refreshed copy and pin here.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pinned:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Vendored generator matches the canonical version it was pinned to
+        run: python scripts/app_payload.py --check
+
+      - name: Payload builds from this checkout alone
+        run: node scripts/build-app-bundle.js
