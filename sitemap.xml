@@ -118,7 +118,7 @@
   </url>
   <url>
     <loc>https://timerhaven.com/alarm.html</loc>
-    <lastmod>2026-11-23</lastmod>
+    <lastmod>2026-11-27</lastmod>
     <html:link rel="alternate" hreflang="ar" href="https://timerhaven.com/alarm-ar.html"/>
     <html:link rel="alternate" hreflang="de" href="https://timerhaven.com/alarm-de.html"/>
     <html:link rel="alternate" hreflang="el" href="https://timerhaven.com/alarm-el.html"/>
@@ -1940,6 +1940,7 @@
     <html:link rel="alternate" hreflang="el" href="https://timerhaven.com/countdown-el.html"/>
     <html:link rel="alternate" hreflang="en" href="https://timerhaven.com/countdown-en.html"/>
     <html:link rel="alternate" hreflang="es" href="https://timerhaven.com/countdown-es.html"/>
+    <html:link rel="alternate" hreflang="fr" href="https://timerhaven.com/countdown-fr.html"/>
     <html:link rel="alternate" hreflang="ru" href="https://timerhaven.com/countdown-ru.html"/>
     <html:link rel="alternate" hreflang="x-default" href="https://timerhaven.com/countdown-en.html"/>
     <priority>0.6</priority>
@@ -1953,6 +1954,7 @@
     <html:link rel="alternate" hreflang="el" href="https://timerhaven.com/countdown-el.html"/>
     <html:link rel="alternate" hreflang="en" href="https://timerhaven.com/countdown-en.html"/>
     <html:link rel="alternate" hreflang="es" href="https://timerhaven.com/countdown-es.html"/>
+    <html:link rel="alternate" hreflang="fr" href="https://timerhaven.com/countdown-fr.html"/>
     <html:link rel="alternate" hreflang="ru" href="https://timerhaven.com/countdown-ru.html"/>
     <html:link rel="alternate" hreflang="x-default" href="https://timerhaven.com/countdown-en.html"/>
     <priority>0.6</priority>
@@ -1966,6 +1968,7 @@
     <html:link rel="alternate" hreflang="el" href="https://timerhaven.com/countdown-el.html"/>
     <html:link rel="alternate" hreflang="en" href="https://timerhaven.com/countdown-en.html"/>
     <html:link rel="alternate" hreflang="es" href="https://timerhaven.com/countdown-es.html"/>
+    <html:link rel="alternate" hreflang="fr" href="https://timerhaven.com/countdown-fr.html"/>
     <html:link rel="alternate" hreflang="ru" href="https://timerhaven.com/countdown-ru.html"/>
     <html:link rel="alternate" hreflang="x-default" href="https://timerhaven.com/countdown-en.html"/>
     <priority>0.6</priority>
@@ -1979,6 +1982,7 @@
     <html:link rel="alternate" hreflang="el" href="https://timerhaven.com/countdown-el.html"/>
     <html:link rel="alternate" hreflang="en" href="https://timerhaven.com/countdown-en.html"/>
     <html:link rel="alternate" hreflang="es" href="https://timerhaven.com/countdown-es.html"/>
+    <html:link rel="alternate" hreflang="fr" href="https://timerhaven.com/countdown-fr.html"/>
     <html:link rel="alternate" hreflang="ru" href="https://timerhaven.com/countdown-ru.html"/>
     <html:link rel="alternate" hreflang="x-default" href="https://timerhaven.com/countdown-en.html"/>
     <priority>0.8</priority>
@@ -1992,6 +1996,21 @@
     <html:link rel="alternate" hreflang="el" href="https://timerhaven.com/countdown-el.html"/>
     <html:link rel="alternate" hreflang="en" href="https://timerhaven.com/countdown-en.html"/>
     <html:link rel="alternate" hreflang="es" href="https://timerhaven.com/countdown-es.html"/>
+    <html:link rel="alternate" hreflang="fr" href="https://timerhaven.com/countdown-fr.html"/>
+    <html:link rel="alternate" hreflang="ru" href="https://timerhaven.com/countdown-ru.html"/>
+    <html:link rel="alternate" hreflang="x-default" href="https://timerhaven.com/countdown-en.html"/>
+    <priority>0.6</priority>
+    <changefreq>weekly</changefreq>
+  </url>
+  <url>
+    <loc>https://timerhaven.com/countdown-fr.html</loc>
+    <lastmod>2026-11-04</lastmod>
+    <html:link rel="alternate" hreflang="ar" href="https://timerhaven.com/countdown-ar.html"/>
+    <html:link rel="alternate" hreflang="de" href="https://timerhaven.com/countdown-de.html"/>
+    <html:link rel="alternate" hreflang="el" href="https://timerhaven.com/countdown-el.html"/>
+    <html:link rel="alternate" hreflang="en" href="https://timerhaven.com/countdown-en.html"/>
+    <html:link rel="alternate" hreflang="es" href="https://timerhaven.com/countdown-es.html"/>
+    <html:link rel="alternate" hreflang="fr" href="https://timerhaven.com/countdown-fr.html"/>
     <html:link rel="alternate" hreflang="ru" href="https://timerhaven.com/countdown-ru.html"/>
     <html:link rel="alternate" hreflang="x-default" href="https://timerhaven.com/countdown-en.html"/>
     <priority>0.6</priority>
@@ -2103,6 +2122,7 @@
     <html:link rel="alternate" hreflang="el" href="https://timerhaven.com/countdown-el.html"/>
     <html:link rel="alternate" hreflang="en" href="https://timerhaven.com/countdown-en.html"/>
     <html:link rel="alternate" hreflang="es" href="https://timerhaven.com/countdown-es.html"/>
+    <html:link rel="alternate" hreflang="fr" href="https://timerhaven.com/countdown-fr.html"/>
     <html:link rel="alternate" hreflang="ru" href="https://timerhaven.com/countdown-ru.html"/>
     <html:link rel="alternate" hreflang="x-default" href="https://timerhaven.com/countdown-en.html"/>
     <priority>0.6</priority>
