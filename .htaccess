@@ -46,6 +46,21 @@ Options -Indexes
   RewriteCond %{DOCUMENT_ROOT}/$1/$2-index.html -f
   RewriteRule ^((?:[a-z]{2}/)?([a-z0-9-]+))/?$ https://timerhaven.com/$1/$2-index.html [R=301,L]
 
+  # 4) A bare /index.html is the same page as its directory URL. Both answered
+  #    200 with byte-identical content, so the duplicate stood as a real URL and
+  #    Google was free to pick whichever one it liked. For /fr/blog/ it picked
+  #    /fr/blog/index.html - against the canonical we declare, and against the
+  #    /fr/blog/index.html file's own canonical tag - because the internal links
+  #    point at the .html form. Redirecting the bare form onto its directory
+  #    leaves a single URL serving 200, so there is nothing left to choose.
+  #    Only directories whose canonical IS the directory form are redirected;
+  #    `!-f` skips the five folders whose hub is <folder>-index.html (el/notes,
+  #    el/pomodoro-timer, and the task-timer folders); each already redirects
+  #    both forms itself, further down.
+  RewriteCond %{DOCUMENT_ROOT}/$1/$2-index.html !-f
+  RewriteRule ^((?:[a-z]{2}/)?([^/]+))/index\.html$ https://timerhaven.com/$1/ [R=301,L]
+  RewriteRule ^index\.html$ https://timerhaven.com/ [R=301,L]
+
   # Exclude api folder from further processing (so Passenger doesn't capture it)
   RewriteRule ^api/ - [L]
 </IfModule>
