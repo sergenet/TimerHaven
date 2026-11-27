@@ -221,7 +221,7 @@ const SKIP_EXT = new Set(['.mp4', '.mov', '.zip', '.jar']);
 const copied = new Set();
 const unresolved = [];
 const stripped = [];
-const inlined = [];
+const sharedScripts = new Set();
 
 function log(msg) { process.stdout.write(msg + '\n'); }
 
@@ -332,6 +332,42 @@ function rewriteOneUrl(url, dir) {
   return rel + tail;
 }
 
+/**
+ * The -en page the website serves for a bare tool page, or null.
+ *
+ * /weather.html 301s to /weather-en.html on the site. The WebView has no server
+ * to redirect, so a bare link opened a retired variant - and the retired
+ * variants carry curated stub city lists, which is why the weather and meeting
+ * planner pickers showed 36 and 33 entries instead of the full list.
+ */
+function enTwin(relPath) {
+  const normalised = path.posix.normalize(relPath).replace(/^\.\//, '');
+  if (normalised.includes('/') || !/^[a-z0-9-]+\.html$/.test(normalised)) return null;
+  const stem = normalised.slice(0, -'.html'.length);
+  if (!TOOLS.includes(stem) || NO_EN_TWIN.has(stem)) return null;
+  const twin = stem + '-en.html';
+  return fs.existsSync(path.join(SRC, twin)) ? twin : null;
+}
+
+/** Point bare tool links at the page the site actually serves. */
+function retargetBareTools(text, sourceRel) {
+  const dir = path.posix.dirname(sourceRel.split(path.sep).join('/'));
+  // The fragment/query is captured with the path: benefits-of-taking-breaks-en
+  // links timer.html#startBtn, and a pattern that stopped at .html skipped it.
+  return text.replace(/(<[^>]*?\b(?:href|src)\s*=\s*)(["'])([^"']*\.html(?:[?#][^"']*)?)\2/gi,
+    (whole, lead, quote, url) => {
+      const cut = url.search(/[?#]/);
+      const pathPart = cut === -1 ? url : url.slice(0, cut);
+      const tail = cut === -1 ? '' : url.slice(cut);
+      const rel = path.posix.normalize(
+        path.posix.join(dir === '.' ? '' : dir, safeDecode(pathPart)));
+      const twin = enTwin(rel);
+      // Nothing that already names a page the bundle does not ship is touched,
+      // same rule as the root-relative pass: the warning stays truthful.
+      return twin === null ? whole : lead + quote + twin + tail + quote;
+    });
+}
+
 function rewriteRootRelative(text, sourceRel) {
   const dir = path.posix.dirname(sourceRel.split(path.sep).join('/'));
   const attr = (whole, lead, quote, url) => {
@@ -362,6 +398,14 @@ function copyFile(relPath) {
   if (SKIP_FILES.has(normalised)) return;
   if (normalised.startsWith('..')) { unresolved.push(normalised); return; }
 
+  // A page loads the .asset copy (see retargetLocalScripts), so a reference to
+  // one maps back to the source file Metro needs. This has to happen before the
+  // existence check: the .asset path is written at build time, not in the source.
+  if (/\.(?:js|json)\.asset$/.test(normalised)) {
+    copyFile(normalised.slice(0, -'.asset'.length));
+    return;
+  }
+
   const source = PAGE_OVERRIDES[normalised] || normalised;
   const from = path.join(SRC, source);
   const ext = path.extname(normalised).toLowerCase();
@@ -383,7 +427,10 @@ function copyFile(relPath) {
     }
     text = rewriteScriptLiterals(
       rewriteRootRelative(
-        rewriteArticles(retargetJson(inlineLocalScripts(clean.text)), source), source), source);
+        rewriteArticles(retargetJson(clean.text), source), source), source);
+    // Both of these run last so they also see refs the root-relative pass just
+    // rewrote into relative ones.
+    text = retargetLocalScripts(retargetBareTools(text, source));
     text = injectShim(text);
     fs.writeFileSync(to, text);
   } else if (ext === '.json') {
@@ -393,6 +440,11 @@ function copyFile(relPath) {
     fs.copyFileSync(from, to + '.asset');
     copied.add(normalised);
     return;
+  } else if (ext === '.js') {
+    // Metro treats .js as a source module too, so a vendor script ships as
+    // <name>.js.asset and each page keeps a plain <script src> to that copy.
+    // The crawl below still runs, because a script can name images of its own.
+    fs.copyFileSync(from, to + '.asset');
   } else {
     fs.copyFileSync(from, to);
   }
@@ -462,19 +514,26 @@ function dirSize(dir) {
 }
 
 /**
- * Metro always treats .js as source, so vendor scripts cannot be shipped as files.
- * They are inlined into the pages that load them instead: same behaviour, and the
- * page no longer depends on a file it cannot reach.
+ * Ship each local script once, instead of inlining it into every page.
+ *
+ * A vendor script cannot be copied as a .js file (Metro would treat it as a
+ * source module), but it can ship as <name>.js.asset, which Metro copies like
+ * any other asset. WebKit runs a classic <script src> from file:// whatever the
+ * extension is - only module scripts enforce a JavaScript MIME type - so the
+ * page loads it exactly as before. Inlining duplicated bootstrap, luxon,
+ * flatpickr, the icon set and the rest into every page that used them: 50.9 MB
+ * of a 58.5 MB payload, 87% of it.
  */
-const SCRIPT_TAG = /<script\b([^>]*?)\bsrc\s*=\s*["']([^"']+\.js)(?:\?[^"']*)?["']([^>]*?)>\s*<\/script>/gi;
-function inlineLocalScripts(text) {
-  return text.replace(SCRIPT_TAG, (tag, pre, src, post) => {
-    if (!isLocalRef(src)) return tag;
-    const abs = path.join(SRC, safeDecode(src.split('?')[0]));
-    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) return tag;
-    const code = fs.readFileSync(abs, 'utf8').replace(/<\/script/gi, '<\\/script');
-    inlined.push(src);
-    return '<script' + pre + ' data-inlined="' + src + '"' + post + '>\n' + code + '\n</script>';
+const SCRIPT_TAG = /(<script\b[^>]*?\bsrc\s*=\s*)(["'])([^"']+?\.js)(\?[^"']*)?\2/gi;
+function retargetLocalScripts(text) {
+  return text.replace(SCRIPT_TAG, (whole, lead, quote, src, query) => {
+    if (!isLocalRef(src) || src.startsWith('/')) return whole;
+    const rel = safeDecode(src);
+    if (!fs.existsSync(path.join(SRC, rel))) return whole;
+    sharedScripts.add(rel);
+    // The closing quote is the same character as the opening one (the pattern
+    // ends in a backreference, which is not a capture group of its own).
+    return lead + quote + rel + '.asset' + (query || '') + quote;
   });
 }
 
@@ -587,11 +646,16 @@ function main() {
     overrides.forEach(([out, src]) => log('  ' + out + '  <-  ' + src));
   }
 
-  const inlineSet = [...new Set(inlined)];
-  if (inlineSet.length) {
+  if (sharedScripts.size) {
+    let bytesShared = 0;
+    [...sharedScripts].forEach(s => {
+      try { bytesShared += fs.statSync(path.join(SRC, s)).size; } catch (e) { /* gone */ }
+    });
     log('');
-    log('Inlined ' + inlineSet.length + ' local script file(s) into the pages that load them:');
-    inlineSet.forEach(s => log('  ' + s));
+    log('Shipped ' + sharedScripts.size + ' local script file(s) once each (.'
+      + 'js.asset, loaded by every page that needs them):');
+    [...sharedScripts].sort().forEach(s => log('  ' + s));
+    log('  total: ' + (bytesShared / 1048576).toFixed(2) + ' MB of script with no per-page copies');
   }
 
   process.exitCode = missing.length ? 1 : 0;
