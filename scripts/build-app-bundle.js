@@ -61,6 +61,161 @@ const SKIP_FILES = new Set(['assets/js/consent.js']);
 const THIRD_PARTY_RE = /googletagmanager|googlesyndication|adsbygoogle|dataLayer|gtag\s*\(|assets\/js\/consent\.js|__timerhaven_ad_client|ca-pub-\d+/i;
 const WEBSITE_ONLY_RE = /\/manifests\/[^"']+|\/assets\/css\/install\.css|\/assets\/js\/install\.js|\/assets\/icons\/[^"']+|\/assets\/images\/(?:social-share-image|[a-z-]+-share-image|app-icon)\.webp|\/assets\/css\/tool-directory\.css|\/assets\/js\/tool-directory\.js/i;
 
+// Long-form guides in the locale folders (es/task-timer/task-timer-index.html and
+// the hundred-odd siblings) are articles exactly like blog posts: they belong on
+// the website, so an in-app link to one lands on app-articles[-lang].html instead
+// of a page the payload does not carry.
+const GUIDE_RE = /^(?:en|ar|de|el|es|fr|ru)\/[a-z0-9-]+\/[a-z0-9-]+-index\.html$/;
+function isArticle(rel) {
+  return /(?:^|\/)blog\//.test(rel)
+    || rel.startsWith('recommendations/')
+    || /-(?:how-to|tips)(?:-[a-z]{2})?\.html$/.test(rel)
+    || GUIDE_RE.test(rel);
+}
+
+function langOf(rel) {
+  const parts = rel.split('/');
+  if (parts.length > 1 && LANGS.includes(parts[0])) return parts[0];
+  const m = /-(ar|de|el|es|fr|ru)\.html$/.exec(rel);
+  return m ? m[1] : 'en';
+}
+
+function articlesFor(rel) {
+  const lang = langOf(rel);
+  return lang === 'en' ? 'app-articles.html' : 'app-articles-' + lang + '.html';
+}
+
+/** Site-relative target for a reference on `pageRel`, or null when there is none. */
+function resolveRef(pageRel, url) {
+  const cut = url.search(/[?#]/);
+  const raw = safeDecode(cut === -1 ? url : url.slice(0, cut));
+  if (!raw) return null;
+  if (raw.startsWith('/')) return raw.replace(/^\/+/, '');
+  return path.posix.normalize(path.posix.join(path.posix.dirname(pageRel), raw));
+}
+
+function relativeTo(pageRel, target) {
+  const dir = path.posix.dirname(pageRel);
+  return path.posix.relative(dir === '.' ? '' : dir, target) || path.posix.basename(target);
+}
+
+/** Point every link to an article at the in-app articles page. */
+function rewriteArticles(text, pageRel) {
+  const dest = relativeTo(pageRel, articlesFor(pageRel));
+  const one = url => {
+    const target = resolveRef(pageRel, url);
+    if (!target || !isArticle(target)) return null;
+    const cut = url.search(/[?#]/);
+    return dest + (cut === -1 ? '' : url.slice(cut));
+  };
+  text = text.replace(/(<[^>]*?\b(?:href|src)\s*=\s*)(["'])([^"']*)\2/gi,
+    (whole, lead, quote, url) => {
+      const rel = one(url);
+      return rel === null ? whole : lead + quote + rel + quote;
+    });
+  text = text.replace(/(<[^>]*?\b(?:srcset|imagesrcset)\s*=\s*)(["'])([^"']*)\2/gi,
+    (whole, lead, quote, list) => {
+      const parts = list.split(',').map(part => {
+        const m = part.match(/^(\s*)(\S+)([\s\S]*)$/);
+        if (!m) return part;
+        const rel = one(m[2]);
+        return m[1] + (rel === null ? m[2] : rel) + m[3];
+      });
+      return lead + quote + parts.join(',') + quote;
+    });
+  // Article links also live in translation tables, e.g. "howto-article-link".
+  text = text.replace(/(["'])([^"'<>\s]*(?:\/(?:[a-z0-9-]+-index)|(?:[a-z0-9-]+-(?:how-to|tips))(?:-[a-z]{2})?)\.html)\1/gi,
+    (whole, quote, url) => {
+      const target = resolveRef(pageRel, url);
+      return target && isArticle(target) ? quote + dest + quote : whole;
+    });
+  return text;
+}
+
+/**
+ * Rewrite root-relative paths written as string literals.
+ *
+ * The attribute passes cannot see fetch('/world-cities.json') or
+ * this.src='/assets/images/x.webp', and a leading slash resolves against the
+ * device root inside the WebView, so the request failed and the tool quietly
+ * fell back to a stub list.
+ */
+const ROOT_FILES = (() => {
+  const names = new Set();
+  for (const base of [SRC, OUT]) {
+    try {
+      for (const n of fs.readdirSync(base)) {
+        if (fs.statSync(path.join(base, n)).isFile()) names.add(n);
+      }
+    } catch (e) { /* not built yet */ }
+  }
+  return names;
+})();
+
+function rewriteScriptLiterals(text, pageRel) {
+  return text.replace(/(["'])(\/(?![/*])[^"'<>\s]*)\1/g, (whole, quote, url) => {
+    // Server endpoints only exist on the website, so they are made absolute: the
+    // in-app newsletter signup then reaches the API instead of the device root.
+    if (/^\/api\//.test(url)) return quote + 'https://timerhaven.com' + url + quote;
+    const rel = rewriteOneUrl(url, path.posix.dirname(pageRel));
+    if (rel !== null) return quote + rel + quote;
+    // A leading-slash prefix, as in '/meeting-planner-' + lang + '.html', names
+    // files from the site root - the device root in the app.
+    if (url.endsWith('-')) {
+      const stem = url.slice(1, -1);
+      if ([...ROOT_FILES].some(n => n.startsWith(stem))) {
+        const dir = path.posix.dirname(pageRel);
+        const up = path.posix.relative(dir === '.' ? '' : dir, '.') || '.';
+        return quote + (up === '.' ? '' : up + '/') + stem + '-' + quote;
+      }
+    }
+    return whole;
+  });
+}
+
+// WKWebView refuses fetch() from a file:// origin (Chromium rejects it too), so
+// every JSON loader in the tools fell back to its built-in stub. XHR is allowed
+// over the granted read access, so local requests are routed through it.
+const FETCH_SHIM = `<script data-timerhaven="fetch-shim">
+(function () {
+  if (window.__thFetchShim || typeof fetch !== 'function') return;
+  var native = fetch;
+  function isLocal(url) {
+    return !!url && !/^(?:[a-z]+:)?\\/\\//i.test(url) && !/^(?:data|blob):/i.test(url);
+  }
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (!isLocal(url)) return native.apply(window, arguments);
+    return new Promise(function (resolve, reject) {
+      var x = new XMLHttpRequest();
+      try { x.open((init && init.method) || 'GET', url, true); }
+      catch (e) { reject(e); return; }
+      x.onload = function () {
+        var body = x.responseText;
+        resolve({
+          ok: x.status >= 200 && x.status < 300,
+          status: x.status,
+          url: url,
+          text: function () { return Promise.resolve(body); },
+          json: function () { return Promise.resolve(JSON.parse(body)); }
+        });
+      };
+      x.onerror = function () { reject(new TypeError('Failed to fetch')); };
+      try { x.send((init && init.body) || null); } catch (e) { reject(e); }
+    });
+  };
+  window.__thFetchShim = true;
+})();
+</script>
+`;
+
+function injectShim(text) {
+  if (text.includes('data-timerhaven="fetch-shim"')) return text;
+  const head = text.toLowerCase().indexOf('</head>');
+  if (head >= 0) return text.slice(0, head) + FETCH_SHIM + text.slice(head);
+  return FETCH_SHIM + text;
+}
+
 const SKIP_EXT = new Set(['.mp4', '.mov', '.zip', '.jar']);
 
 const copied = new Set();
@@ -144,6 +299,13 @@ function stripThirdParty(text) {
     tag => WEBSITE_ONLY_RE.test(tag) ? '' : tag);
   text = text.replace(/<ins\b[^>]*class\s*=\s*["'][^"']*adsbygoogle[^"']*["'][^>]*>[\s\S]*?<\/ins>\s*/gi, '');
   text = text.replace(/<link\b[^>]*href\s*=\s*["']assets\/css\/consent\.css["'][^>]*>\s*/gi, '');
+  // The web manifest and the tip jar script only exist on timerhaven.com.
+  text = text.replace(/<link\b[^>]*\brel\s*=\s*["']manifest["'][^>]*>\s*/gi, '');
+  text = text.replace(/<script\b[^>]*\bsrc\s*=\s*["'][^"']*ko-fi[^"']*["'][^>]*>\s*<\/script>\s*/gi, '');
+  // Forms post to endpoints that only exist on the website. Sent to the absolute
+  // URL they still work; left relative they submit to a file we do not ship.
+  text = text.replace(/(<form\b[^>]*\baction\s*=\s*["'])(?!https?:)\/?([^"']*(?:newsletter|api)\/[^"']*)/gi,
+    (whole, lead, rest) => lead + 'https://timerhaven.com/' + rest);
   return { text, removed };
 }
 
@@ -219,7 +381,10 @@ function copyFile(relPath) {
     if (clean.removed) {
       stripped.push(normalised + ' (' + clean.removed + ' script block' + (clean.removed === 1 ? '' : 's') + ')');
     }
-    text = rewriteRootRelative(retargetJson(inlineLocalScripts(clean.text)), source);
+    text = rewriteScriptLiterals(
+      rewriteRootRelative(
+        rewriteArticles(retargetJson(inlineLocalScripts(clean.text)), source), source), source);
+    text = injectShim(text);
     fs.writeFileSync(to, text);
   } else if (ext === '.json') {
     // Metro treats .json as a source module, so it cannot be shipped as a file. The
@@ -245,7 +410,14 @@ function copyFile(relPath) {
         unresolved.push(normalised + ' -> ' + ref + ' (absolute path, broken in WebView)');
         continue;
       }
-      copyFile(path.join(path.dirname(source), clean));
+      // 'timer-' and friends are filename prefixes assembled at runtime, not
+      // paths; they resolve to nothing and would only be reported as noise.
+      if (/^[a-z0-9-]+-$/i.test(clean)) continue;
+      const target = path.join(path.dirname(source), clean).replace(/\\/g, '/');
+      // Articles are repointed at app-articles*.html, so their own page is never
+      // part of the payload (and neither are the pages it links to).
+      if (isArticle(path.posix.normalize(target).replace(/^\.\//, ''))) continue;
+      copyFile(target);
     }
   }
 }
