@@ -627,7 +627,7 @@
         if (!resultEl) return;
         resultEl.innerHTML = isError ? ('<span style="color:#b00;">' + msg + '</span>') : msg;
       }
-      const TRY_PATHS = ['/world-cities.json', '/cities.json', '/assets/data/cities.json'];
+      const TRY_PATHS = ['/world-cities.json', '/assets/data/cities.json'];
       const FALLBACK_CITIES = ["Madrid", "Barcelona", "Mexico City", "Buenos Aires", "Bogotá"];
       let CITIES_DATA = null;
       async function loadCitiesData() {

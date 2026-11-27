@@ -523,7 +523,7 @@
         .then(r => r.json())
         .then(data => {
           if (!data || (data.cod && parseInt(data.cod, 10) !== 200)) {
-            const TRY_PATHS = ['/world-cities.json', '/cities.json', '/assets/data/cities.json'];
+            const TRY_PATHS = ['/world-cities.json', '/assets/data/cities.json'];
             const err = (data && (data.error || data.message)) || t('NOT_FOUND_TEMPLATE', { city });
             resultEl.innerHTML = `<span style="color:#b00;">${err}</span>`;
             return null;
@@ -576,7 +576,7 @@
       }).catch(() => fetchBackendCity(city));
     }
     // UI wiring
-    const TRY_PATHS = ['/world-cities.json', '/cities.json', '/assets/data/cities.json'];
+    const TRY_PATHS = ['/world-cities.json', '/assets/data/cities.json'];
     const FALLBACK_CITIES = ["Paris", "Lyon", "Marseille", "Toulouse", "Bordeaux", "Lille", "Nantes", "Strasbourg"];
     let CITIES_DATA = null;
     async function loadCitiesData() {

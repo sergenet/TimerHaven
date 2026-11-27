@@ -559,7 +559,7 @@
       }).catch(() => fetchBackendCity(city));
     }
     // UI wiring
-    const TRY_PATHS = ['/world-cities.json', '/cities.json', '/assets/data/cities.json'];
+    const TRY_PATHS = ['/world-cities.json', '/assets/data/cities.json'];
     const FALLBACK_CITIES = ["Москва", "Санкт-Петербург", "Новосибирск", "Екатеринбург", "Казань", "Нижний Новгород", "Челябинск", "Самара"];
     let CITIES_DATA = null;
     async function loadCitiesData() {

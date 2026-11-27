@@ -491,7 +491,7 @@
         }).slice(0, 7);
         // Sort days so Monday -> Sunday (ISO), so when rendered RTL top-right is Monday.
         days.sort((a, b) => {
-          const TRY_PATHS = ['/world-cities.json', '/cities.json', '/assets/data/cities.json'];
+          const TRY_PATHS = ['/world-cities.json', '/assets/data/cities.json'];
           const da = new Date(a.date), db = new Date(b.date);
           const wa = da.getDay() === 0 ? 7 : da.getDay(); // JS: 0=Sun -> 7
           const wb = db.getDay() === 0 ? 7 : db.getDay();
@@ -645,7 +645,7 @@
       (function () {
         const select = document.getElementById('cityDropdown');
         if (!select) return;
-        const TRY_PATHS = ['/world-cities.json', '/cities.json', '/assets/data/cities.json'];
+        const TRY_PATHS = ['/world-cities.json', '/assets/data/cities.json'];
         function escapeHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
         async function tryFetchPaths(paths) {
           for (const p of paths) {

@@ -398,7 +398,7 @@
       const select = document.getElementById('cityDropdown');
       if (!select) return;
       // Try these paths (covers both locations you may have uploaded to)
-      const TRY_PATHS = ['/world-cities.json', '/cities.json', '/assets/data/cities.json'];
+      const TRY_PATHS = ['/world-cities.json', '/assets/data/cities.json'];
       function escapeHtml(s) {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       }
