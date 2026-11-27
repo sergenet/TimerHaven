@@ -59,6 +59,7 @@ const ALWAYS_COPY_DIRS = ['assets/css', 'assets/js', 'assets/data'];
 // so they are stripped from the bundled copies (and consent.js is never copied).
 const SKIP_FILES = new Set(['assets/js/consent.js']);
 const THIRD_PARTY_RE = /googletagmanager|googlesyndication|adsbygoogle|dataLayer|gtag\s*\(|assets\/js\/consent\.js|__timerhaven_ad_client|ca-pub-\d+/i;
+const WEBSITE_ONLY_RE = /\/manifests\/[^"']+|\/assets\/css\/install\.css|\/assets\/js\/install\.js|\/assets\/icons\/[^"']+|\/assets\/images\/(?:social-share-image|[a-z-]+-share-image|app-icon)\.webp|\/assets\/css\/tool-directory\.css|\/assets\/js\/tool-directory\.js/i;
 
 const SKIP_EXT = new Set(['.mp4', '.mov', '.zip', '.jar']);
 
@@ -91,7 +92,8 @@ function extractRefs(file, text) {
   if (ext === '.html' || ext === '.htm') {
     const patterns = [
       /(?:href|src)\s*=\s*["']([^"']+)["']/gi,
-      /(?:srcset|imagesrcset)\s*=\s*["']([^"']+)["']/gi,
+      // srcset is split into its candidates below; capturing the whole list here
+      // reported one bogus ref such as "a.webp 2x, b.webp 3x".
       /url\(\s*['"]?([^'")]+)['"]?\s*\)/gi,
     ];
     for (const re of patterns) {
@@ -132,6 +134,14 @@ function stripThirdParty(text) {
     removed += 1;
     return '';
   });
+  // Website-only plumbing: PWA install prompts, store icons, web manifest and
+  // social share artwork. None of it is in the bundle and none of it means
+  // anything inside the app, so the tags are dropped rather than left pointing
+  // at a file the WebView will never find.
+  text = text.replace(/<script\b[^>]*>\s*<\/script>/gi,
+    tag => WEBSITE_ONLY_RE.test(tag) ? '' : tag);
+  text = text.replace(/<link\b[^>]*>/gi,
+    tag => WEBSITE_ONLY_RE.test(tag) ? '' : tag);
   text = text.replace(/<ins\b[^>]*class\s*=\s*["'][^"']*adsbygoogle[^"']*["'][^>]*>[\s\S]*?<\/ins>\s*/gi, '');
   text = text.replace(/<link\b[^>]*href\s*=\s*["']assets\/css\/consent\.css["'][^>]*>\s*/gi, '');
   return { text, removed };
@@ -149,17 +159,39 @@ function stripThirdParty(text) {
  * scoped to attribute syntax inside a tag so JS string assignments are left
  * alone, and the follow-up ref walk then copies the now-relative target.
  */
+/** One root-relative URL made relative to `dir`, or null when it must stay as it is. */
+function rewriteOneUrl(url, dir) {
+  const cut = url.search(/[?#]/);
+  const pathPart = cut === -1 ? url : url.slice(0, cut);
+  const tail = cut === -1 ? '' : url.slice(cut);
+  const target = safeDecode(pathPart).replace(/^\/+/, '') || 'index.html';
+  if (!fs.existsSync(path.join(SRC, target))) return null;
+  const rel = path.posix.relative(dir === '.' ? '' : dir, target) || path.posix.basename(target);
+  return rel + tail;
+}
+
 function rewriteRootRelative(text, sourceRel) {
   const dir = path.posix.dirname(sourceRel.split(path.sep).join('/'));
-  return text.replace(/(<[^>]*?\b(?:href|src)\s*=\s*)(["'])(\/[^"']*)\2/gi, (whole, lead, quote, url) => {
-    const cut = url.search(/[?#]/);
-    const pathPart = cut === -1 ? url : url.slice(0, cut);
-    const tail = cut === -1 ? '' : url.slice(cut);
-    const target = safeDecode(pathPart).replace(/^\/+/, '') || 'index.html';
-    if (!fs.existsSync(path.join(SRC, target))) return whole;
-    const rel = path.posix.relative(dir === '.' ? '' : dir, target) || path.posix.basename(target);
-    return lead + quote + rel + tail + quote;
-  });
+  const attr = (whole, lead, quote, url) => {
+    const rel = rewriteOneUrl(url, dir);
+    return rel === null ? whole : lead + quote + rel + quote;
+  };
+  text = text.replace(/(<[^>]*?\b(?:href|src)\s*=\s*)(["'])(\/[^"']*)\2/gi, attr);
+  // srcset holds a comma separated candidate list, each with its own URL and
+  // density descriptor. The href/src pattern cannot see those URLs, so a
+  // root-relative candidate stayed absolute and the WebView failed to load it
+  // (the author avatar on every tool page was the visible symptom).
+  text = text.replace(/(<[^>]*?\b(?:srcset|imagesrcset)\s*=\s*)(["'])([^"']*)\2/gi,
+    (whole, lead, quote, list) => {
+      const parts = list.split(',').map(part => {
+        const m = part.match(/^(\s*)(\S+)([\s\S]*)$/);
+        if (!m) return part;
+        const rel = rewriteOneUrl(m[2], dir);
+        return m[1] + (rel === null ? m[2] : rel) + m[3];
+      });
+      return lead + quote + parts.join(',') + quote;
+    });
+  return text;
 }
 
 function copyFile(relPath) {
