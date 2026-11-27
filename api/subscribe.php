@@ -22,6 +22,21 @@ if (!function_exists('th_secret')) {
 
 header('Content-Type: application/json');
 
+// The apps post here from a file:// origin. A browser treats that as opaque and
+// hands the page nothing unless the response opts in - Chromium reports
+// net::ERR_BLOCKED_BY_ORB and the widget shows its generic error even though
+// the row was written. This endpoint is a public signup that never reads cookies
+// or credentials, so a wildcard is the correct policy. A form-encoded POST is a
+// simple request and skips preflight, but OPTIONS is answered anyway.
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Methods: POST, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type');
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+
 // Configuration
 $db_path = __DIR__ . '/../data/subscribers.db';
 
