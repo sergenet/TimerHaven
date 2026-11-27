@@ -8,9 +8,14 @@ scripts - is requested against timerhaven.com and any non-200 is reported with
 the pages that reference it.
 
 Usage:
-    python scripts/check_live_links.py [--workers 8] [--pages-only]
+    python scripts/check_live_links.py [--workers 8] [--pages-only] [--fail] [--json PATH]
+
+Exit status is 0 whenever the check ran, even when it found broken links, so it
+can be read like a report. --fail turns findings into exit status 1, and --json
+writes a machine-readable copy for CI; the scheduled workflow uses both.
 """
 import concurrent.futures
+import json
 import os
 import re
 import sys
@@ -41,9 +46,13 @@ EXTERNAL_RE = re.compile(r'^(?:[a-z]+:)?//|^(?:data|mailto|tel|javascript|blob|#
 
 WORKERS = 8
 PAGES_ONLY = '--pages-only' in sys.argv
+FAIL = '--fail' in sys.argv
+JSON_OUT = None
 for i, arg in enumerate(sys.argv):
     if arg == '--workers' and i + 1 < len(sys.argv):
         WORKERS = int(sys.argv[i + 1])
+    if arg == '--json' and i + 1 < len(sys.argv):
+        JSON_OUT = sys.argv[i + 1]
 
 PAGE_EXTS = {'.html', '.htm', ''}
 
@@ -140,6 +149,20 @@ def main():
         if len(where) > 4:
             print('      ... %d more page(s)' % (len(where) - 4))
 
+    if JSON_OUT:
+        report = {
+            'base': BASE,
+            'pages': len(all_pages),
+            'checked': len(targets),
+            'broken': [{'path': path, 'status': status, 'pages': sorted(where)}
+                       for path, status, _final, where in sorted(bad)],
+        }
+        with open(JSON_OUT, 'w', encoding='utf-8') as fh:
+            json.dump(report, fh, indent=2)
+        print('report written to %s' % JSON_OUT)
+
+    return 1 if (FAIL and bad) else 0
+
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

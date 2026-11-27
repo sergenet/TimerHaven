@@ -1,0 +1,134 @@
+name: Internal link check
+
+# Requests every internal reference in the checkout against timerhaven.com and
+# fails when one stops returning 2xx. The article-link bug (links to a folder
+# that was never created) was found by hand; this is the same search run on a
+# schedule, so the next one is found by the job rather than by a visitor.
+#
+# It checks production rather than the checkout on purpose: the failures worth
+# catching only exist once deployed - a file that never got uploaded, a redirect
+# that now lands on 404, a page that moved.
+#
+# Alerting is GitHub's own: a failed scheduled run notifies the repository
+# owner, and the run also opens (or comments on) a single issue titled
+# "Broken internal links on timerhaven.com". The next clean run closes it again.
+on:
+  schedule:
+    # Daily at 07:12 UTC, after the store-listing check at 06:37 so the two do
+    # not compete for the same runner minute.
+    - cron: "12 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Needed to open, comment on and close the broken-link issue.
+  issues: write
+
+concurrency:
+  group: link-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  links:
+    name: internal links on timerhaven.com
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The checker exits 1 only when --fail is given and something was broken,
+      # so the status is captured here and acted on after the summary exists.
+      - id: check
+        name: Request every internal target
+        run: |
+          set +e
+          python scripts/check_live_links.py --workers 12 --fail --json "$RUNNER_TEMP/links.json"
+          status=$?
+          set -e
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Write the link summary
+        if: always() && steps.check.outcome != 'skipped'
+        run: |
+          python - "$RUNNER_TEMP/links.json" > "$RUNNER_TEMP/links.md" <<'PY'
+          import json
+          import sys
+
+          # The report can hold hundreds of entries after a bad deploy; the
+          # summary shows the first few per target so the shape is visible.
+          PAGES_SHOWN = 3
+
+          try:
+              with open(sys.argv[1], encoding="utf-8") as handle:
+                  data = json.load(handle)
+          except (OSError, ValueError):
+              print("### Internal link check\n")
+              print("The check produced no readable report; see the job log.")
+              raise SystemExit(0)
+
+          broken = data.get("broken") or []
+          print("### Internal link check\n")
+          print("Checked **%d** internal target(s) across %d page(s) on %s.\n"
+                % (data.get("checked", 0), data.get("pages", 0), data.get("base", "")))
+          if not broken:
+              print("Every internal target returned 2xx.")
+              raise SystemExit(0)
+
+          print("**%d target(s) did not return 2xx:**\n" % len(broken))
+          print("| Status | Target | Referenced from |")
+          print("|---|---|---|")
+          for item in broken:
+              pages = item.get("pages") or []
+              where = ", ".join(pages[:PAGES_SHOWN])
+              if len(pages) > PAGES_SHOWN:
+                  where += " (+%d more)" % (len(pages) - PAGES_SHOWN)
+              print("| `%s` | `%s` | %s |" % (item.get("status"), item.get("path"), where))
+          PY
+          cat "$RUNNER_TEMP/links.md"
+          cat "$RUNNER_TEMP/links.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail the run and annotate the broken targets
+        if: steps.check.outputs.status != '0'
+        env:
+          STATUS: ${{ steps.check.outputs.status }}
+        run: |
+          count=$(python -c 'import json,sys;print(len(json.load(open(sys.argv[1],encoding="utf-8")).get("broken") or []))' "$RUNNER_TEMP/links.json" 2>/dev/null || echo unknown)
+          echo "::error title=Broken internal links::$count internal target(s) on timerhaven.com no longer return 2xx. See the job summary for the list and the pages that reference them."
+          exit 1
+
+      - name: Raise or resolve the broken-link issue
+        if: always() && steps.check.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STATUS: ${{ steps.check.outputs.status }}
+        run: |
+          title="Broken internal links on timerhaven.com"
+          existing=$(gh issue list --state open --limit 100 --json number,title \
+            --jq "[.[] | select(.title == \"$title\")][0].number // empty")
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+          if [ "$STATUS" = "0" ]; then
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --body "Every internal target returned 2xx again as of $run_url."
+              gh issue close "$existing"
+              echo "Closed issue #$existing: the links resolve again."
+            else
+              echo "All internal targets resolve; no issue to close."
+            fi
+            exit 0
+          fi
+
+          body=$(printf '%s\n\n%s\n' \
+            "An internal link on timerhaven.com stopped returning 2xx. The run [summary]($run_url) lists every target and the pages that reference it; the job log has the same table." \
+            "Fix the link at its source in this repository, deploy, then re-run this workflow. The issue closes itself on the next clean run.")
+
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+            echo "Commented on existing issue #$existing."
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
