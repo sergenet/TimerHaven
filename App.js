@@ -258,6 +258,12 @@ export default function App() {
           style={styles.webview}
           originWhitelist={['*']}
           allowFileAccess
+          // WKWebView refuses XHR to a sibling bundled file unless this is on, and
+          // the tools load their data (world-cities.json, cities.json) that way:
+          // the fetch shim routes every local request through XHR. Without it the
+          // weather, world clock and meeting planner pickers silently dropped to
+          // their built-in stub lists on iOS while Android showed the full set.
+          allowFileAccessFromFileURLs
           allowingReadAccessToURL={
             sourceUri && sourceUri.startsWith('file://')
               ? sourceUri.slice(0, sourceUri.lastIndexOf('/') + 1)
