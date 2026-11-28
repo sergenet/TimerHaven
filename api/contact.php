@@ -35,6 +35,22 @@ if (!function_exists('th_log_error')) {
 
 header('Content-Type: application/json; charset=utf-8');
 
+// The apps load this page from file://, so their origin is "null" and the JSON
+// POST with its X-Contact-Secret header is preceded by a preflight. Answering it
+// is what makes the form work inside the app; without this the browser blocks the
+// request before it is sent and the form looks like it does nothing. The secret
+// header, not a cookie, is what authorises the call, so a wildcard origin gives
+// away nothing an attacker could not already send.
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Methods: POST, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type, X-Contact-Secret');
+header('Access-Control-Max-Age: 86400');
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+
 // ---------- CONFIG (edit these) ----------
 $EXPECTED_SECRET = th_secret('contact_secret', 'TH_CONTACT_SECRET');
 $DEST_EMAIL      = 'support@timerhaven.com';
