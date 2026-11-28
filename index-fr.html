@@ -804,6 +804,12 @@
     <h2 class="tools-heading" id="tools-title">🛠️ Free Productivity Tools</h2>
     <p class="tools-subheading" id="tools-subtitle">Complement your learning with our free, privacy-friendly tools</p>
     <div class="tool-grid" id="tools">
+      <a href="alarm-fr.html" class="menu-card card-alarm text-decoration-none text-dark"
+        data-tool="alarm-fr">
+        <div class="menu-icon"><i class="fa fa-bell"></i></div>
+        <div class="menu-title" id="tool-alarm-title"></div>
+        <div class="menu-description" id="tool-alarm-desc"></div>
+      </a>
       <a href="calendar-en.html" class="menu-card card-calendar text-decoration-none text-dark" data-tool="calendar-en">
         <div class="menu-icon"><i class="fa fa-calendar-days"></i></div>
         <div class="menu-title" id="tool-calendar-title"></div>
@@ -1067,7 +1073,9 @@
   <script>
     // TRANSLATIONS & INITIALIZATION
     const translations = {
-      en: {
+      en: {
+        "tool-alarm-title": "Alarm Clock",
+        "tool-alarm-desc": "Wake up on time with a daily alarm and snooze.",
         "page-title": "TimerHaven: Productivity Suite",
         "language-label": "Language:",
         "header-title": "🕒 TimerHaven Productivity Suite",
@@ -1183,7 +1191,9 @@
         "app-promo-title": "Productivity in Your Pocket",
         "app-promo-desc": "Get the full TimerHaven suite on your mobile device. Works offline, zero trackers, 100% focus."
       },
-      fr: {
+      fr: {
+        "tool-alarm-title": "Réveil",
+        "tool-alarm-desc": "Réglez une alarme quotidienne avec répétition.",
         "page-title": "TimerHaven : Suite de Productivité",
         "language-label": "Langue :",
         "header-title": "🕒 Suite de Productivité TimerHaven",
@@ -1299,7 +1309,9 @@
         "app-promo-title": "La productivité dans votre poche",
         "app-promo-desc": "Obtenez la suite complète TimerHaven sur votre appareil mobile. Fonctionne hors ligne, sans traceurs, 100% focus."
       },
-      es: {
+      es: {
+        "tool-alarm-title": "Despertador",
+        "tool-alarm-desc": "Programa una alarma diaria con repetición.",
         "page-title": "TimerHaven: Suite de Productividad",
         "language-label": "Idioma:",
         "header-title": "🕒 Suite de Productividad TimerHaven",
@@ -1415,7 +1427,9 @@
         "app-promo-title": "Productividad en tu bolsillo",
         "app-promo-desc": "Obtén la suite completa de TimerHaven en tu dispositivo móvil. Funciona sin conexión, sin rastreadores, 100% de enfoque."
       },
-      de: {
+      de: {
+        "tool-alarm-title": "Wecker",
+        "tool-alarm-desc": "Wecke dich pünktlich mit einem täglichen Alarm und Schlummerfunktion.",
         "page-title": "TimerHaven: Produktivitätssuite",
         "language-label": "Sprache:",
         "header-title": "🕒 TimerHaven Produktivitätssuite",
@@ -1531,7 +1545,9 @@
         "app-promo-title": "Produktivität in Ihrer Tasche",
         "app-promo-desc": "Holen Sie sich die komplette TimerHaven-Suite auf Ihr Mobilgerät. Funktioniert offline, keine Tracker, 100% Fokus."
       },
-      ru: {
+      ru: {
+        "tool-alarm-title": "Будильник",
+        "tool-alarm-desc": "Ставьте ежедневный будильник с повтором сигнала.",
         "page-title": "TimerHaven: Набор инструментов для продуктивности",
         "language-label": "Язык:",
         "header-title": "🕒 TimerHaven — Набор инструментов для продуктивности",
@@ -1647,7 +1663,9 @@
         "app-promo-title": "Продуктивность в вашем кармане",
         "app-promo-desc": "Получите полный набор инструментов TimerHaven на своем мобильном устройстве. Работает оффлайн, без трекеров, 100% концентрация."
       },
-      el: {
+      el: {
+        "tool-alarm-title": "Ξυπνητήρι",
+        "tool-alarm-desc": "Ορίστε καθημερινό ξυπνητήρι με αναβολή.",
         "page-title": "TimerHaven: Σουίτα Παραγωγικότητας",
         "language-label": "Γλώσσα:",
         "header-title": "🕒 TimerHaven Σουίτα Παραγωγικότητας",
@@ -1763,7 +1781,9 @@
         "app-promo-title": "Η Παραγωγικότητα στην τσέπη σας",
         "app-promo-desc": "Αποκτήστε την πλήρη σουίτα TimerHaven στην κινητή συσκευή σας. Λειτουργεί εκτός σύνδεσης, χωρίς ιχνηλάτες, 100% συγκέντρωση."
       },
-      ar: {
+      ar: {
+        "tool-alarm-title": "المنبه",
+        "tool-alarm-desc": "اضبط منبهاً يومياً مع خاصية التكرار.",
         "page-title": "تايمرهافن: مجموعة أدوات الإنتاجية",
         "language-label": "اللغة:",
         "header-title": "🕒 تايمرهافن مجموعة أدوات الإنتاجية",
@@ -1934,6 +1954,10 @@
             // Strip trailing -xx (two-letter language) if present
             tool = tool.replace(/-([a-z]{2})$/i, '');
             if (!tool) return;
+            // Alarm is the one tool with no -en twin: alarm.html is the published English
+            // page, so tool-<lang>.html asked for a file that 404s - on the website and in
+            // the app, where tapping the Alarm tile loaded nothing.
+            if (tool === 'alarm' && lang === 'en') { a.setAttribute('href', 'alarm.html'); return; }
             // Always append selected language code to produce tool-<lang>.html
             let newHref = '';
             if (tool.indexOf('/') !== -1) {
