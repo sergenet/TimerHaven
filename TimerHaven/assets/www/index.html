@@ -2,43 +2,17 @@
 <html lang="en">
 
 <head>
-  <link rel="preload" as="image" href="/assets/images/pomodoro-timer-share-image.webp" fetchpriority="high" media="(max-width: 768px)">
-  <link rel="icon" type="image/png" href="/assets/images/social-share-image.webp" />
+  
+  
 
 
   <meta charset="UTF-8">
   <title id="page-title">Free Pomodoro Timer, Meeting Planner & Productivity Tools</title>
-  <link rel="canonical" href="https://timerhaven.com/" />
-  <link rel="alternate" href="https://timerhaven.com/" hreflang="en" />
-  <link rel="alternate" href="https://timerhaven.com/" hreflang="x-default" />
-  <link rel="alternate" href="https://timerhaven.com/index-fr.html" hreflang="fr" />
-  <link rel="alternate" href="https://timerhaven.com/index-es.html" hreflang="es" />
-  <link rel="alternate" href="https://timerhaven.com/index-de.html" hreflang="de" />
-  <link rel="alternate" href="https://timerhaven.com/index-ru.html" hreflang="ru" />
-  <link rel="alternate" href="https://timerhaven.com/index-el.html" hreflang="el" />
-  <link rel="alternate" href="https://timerhaven.com/index-ar.html" hreflang="ar" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" />
   <meta name="description"
     content="TimerHaven offers the best free online Pomodoro timer, world clock, meeting planner, and 15 free productivity tools. No sign-up and no account needed — open a tool and focus.">
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    "name": "TimerHaven",
-    "url": "https://timerhaven.com/"
-  }
-  </script>
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    "name": "TimerHaven",
-    "url": "https://timerhaven.com/",
-    "logo": "https://timerhaven.com/assets/images/social-share-image.webp"
-  }
-  </script>
   <!-- Performance & Fonts -->
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preload" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;400&display=swap" as="style">
@@ -662,23 +636,54 @@
   <meta name="twitter:image" content="https://timerhaven.com/assets/images/social-share-image.webp">
   <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/webfonts/fa-solid-900.woff2" as="font" type="font/woff2" crossorigin>
 
-  <link rel="stylesheet" href="/assets/css/consent.css" media="print" onload="this.media='all'">
-  <script src="/assets/js/consent.js" defer></script>
+  <link rel="stylesheet" href="assets/css/consent.css" media="print" onload="this.media='all'">
+  
 
 
 
 <!-- th-pwa:begin -->
-  <link rel="manifest" href="/manifests/home-en.json">
+  
   <meta name="theme-color" content="#185a9d">
-  <link rel="apple-touch-icon" href="/assets/icons/app-192.png">
-  <link rel="stylesheet" href="/assets/css/install.css">
+  
+  
   <!-- th-pwa:end -->
+<script data-timerhaven="fetch-shim">
+(function () {
+  if (window.__thFetchShim || typeof fetch !== 'function') return;
+  var native = fetch;
+  function isLocal(url) {
+    return !!url && !/^(?:[a-z]+:)?\/\//i.test(url) && !/^(?:data|blob):/i.test(url);
+  }
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (!isLocal(url)) return native.apply(window, arguments);
+    return new Promise(function (resolve, reject) {
+      var x = new XMLHttpRequest();
+      try { x.open((init && init.method) || 'GET', url, true); }
+      catch (e) { reject(e); return; }
+      x.onload = function () {
+        var body = x.responseText;
+        resolve({
+          ok: x.status >= 200 && x.status < 300,
+          status: x.status,
+          url: url,
+          text: function () { return Promise.resolve(body); },
+          json: function () { return Promise.resolve(JSON.parse(body)); }
+        });
+      };
+      x.onerror = function () { reject(new TypeError('Failed to fetch')); };
+      try { x.send((init && init.body) || null); } catch (e) { reject(e); }
+    });
+  };
+  window.__thFetchShim = true;
+})();
+</script>
 </head>
 
 <body data-bs-spy="scroll" data-bs-target=".navbar" data-bs-offset="50">
   <div class="app-promo-banner" id="smart-app-banner">
     <div class="app-promo-content">
-      <img src="/assets/images/app-icon.webp" alt="TimerHaven Icon" class="app-promo-icon" width="48" height="48" style="width: 48px; height: 48px; border-radius: 10px;">
+      <img src="assets/images/app-icon.webp" alt="TimerHaven Icon" class="app-promo-icon" width="48" height="48" style="width: 48px; height: 48px; border-radius: 10px;">
       <div class="app-promo-text">
         <h4 id="app-banner-title">TimerHaven: Focus & Tools</h4>
         <p id="app-banner-subtitle">Get the best experience on our mobile app</p>
@@ -704,31 +709,17 @@
     </select>
   </div>
   <!-- Navigation Menu (NEW) -->
-  <nav class="main-nav">
-  <div class="nav-container">
-    <a href="/index.html" class="nav-link" id="nav-home">🏠 Home</a>
-    <a href="app-articles.html" class="nav-link" id="nav-blog">📚 Blog</a>
-    <a href="/guides.html" class="nav-link" id="nav-guides">📖 Guides</a>
-    <a href="app-articles.html" class="nav-link" id="nav-recommendations">🎯 Recommendations</a>
-    <a href="/pricing.html" class="nav-link" id="nav-pricing">🏷️ Pricing</a>
-    <a href="/support.html" class="nav-link nav-link-support" id="nav-support">☕ Support Us</a>
-    <a href="/about.html" class="nav-link" id="nav-about">ℹ️ About</a>
-    <a href="/contact.html" class="nav-link" id="nav-contact">✉️ Contact</a>
-  </div>
-</nav>
+  
   <header class="main-header">
     <h1>TimerHaven — Free Online Focus Timers &amp; Productivity Tools</h1>
     <p id="header-subtitle">Free Productivity Tools, Clocks, &amp; Timers</p>
     <div class="hero-app-promo">
-      <div class="th-ad-slot" data-ad-placement="in-article" style="margin:24px auto;max-width:728px;min-height:90px;text-align:center;overflow:hidden">
-<span class="th-ad-label" style="display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;opacity:.55;margin-bottom:4px">Advertisement</span>
-<ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-0467059729557007" data-ad-slot="2835722251" data-ad-format="auto" data-full-width-responsive="true"></ins>
-</div>
+      
 <h2 id="hero-title">Take Productivity With You</h2>
       <p id="hero-subtitle">Stay focused and organized on the go with our free Android app.</p>
       <div class="hero-app-visuals">
-        <img src="/assets/images/countdown-timer-share-image.webp" alt="App Screenshot 1" loading="lazy" decoding="async" fetchpriority="high">
-        <img src="/assets/images/pomodoro-timer-share-image.webp" alt="App Screenshot 2" loading="lazy" decoding="async" fetchpriority="high">
+        <img src="assets/images/countdown-timer-share-image.webp" alt="App Screenshot 1" loading="lazy" decoding="async" fetchpriority="high">
+        <img src="assets/images/pomodoro-timer-share-image.webp" alt="App Screenshot 2" loading="lazy" decoding="async" fetchpriority="high">
       </div>
       <a href="https://play.google.com/store/apps/details?id=com.sergenet.TimerHavenApp" class="btn btn-primary btn-lg"
         id="hero-btn">
@@ -765,7 +756,7 @@
         </div>
 
         <div class="category-pills" role="tablist">
-          <button type="button" class="category-pill active" data-category="all">All Tools (15)</button>
+          <button type="button" class="category-pill active" data-category="all">All Tools (16)</button>
           <button type="button" class="category-pill" data-category="focus">🍅 Focus & Timers</button>
           <button type="button" class="category-pill" data-category="planning">📅 Planning & Habits</button>
           <button type="button" class="category-pill" data-category="utilities">🛠️ Daily Utilities</button>
@@ -884,76 +875,7 @@
     </section>
 
     <!-- Featured Articles Section (Placed directly after tools for SEO & AdSense depth) -->
-    <section class="featured-articles-section mt-5">
-      <div class="featured-container">
-        <h2 class="featured-heading" id="feat-title">📚 Featured Productivity Guides</h2>
-        <p class="featured-subheading" id="feat-subtitle">Expert insights to boost your productivity and focus</p>
-        <div class="articles-grid">
-          <a href="app-articles.html" class="article-card">
-            <div class="article-tag" style="background: #185a9d; color: #fff;">2026 Toolkit</div>
-            <h3>The Ultimate Productivity Toolkit for 2026</h3>
-            <p>Master time management, ultradian rhythms, and deep focus with our complete, science-backed toolkit.</p>
-            <div class="article-meta">
-              <span class="read-time">⏱️ 10 min read</span>
-            </div>
-          </a>
-          <a href="/pomodoro-en.html" class="article-card"
-            data-tool="pomodoro-timer/pomodoro-index">
-            <div class="article-tag" id="feat-tag-1">Technique</div>
-            <h3 id="feat-h-1">Master the Pomodoro Technique</h3>
-            <p id="feat-p-1">The definitive guide to the world's most popular focus system. History, science, and practical recipes.</p>
-            <div class="article-meta">
-              <span class="read-time" id="feat-time-1">⏱️ 15 min read</span>
-            </div>
-          </a>
-          <a href="en/habit-tracker/habit-tracker-index.html" class="article-card"
-            data-tool="habit-tracker/habit-tracker-index">
-            <div class="article-tag" id="feat-tag-2">Biology</div>
-            <h3 id="feat-h-2">The Science of Habit Change</h3>
-            <p id="feat-p-2">How habits are formed in the brain and how to use the Fogg Model to build a life-changing routine.</p>
-            <div class="article-meta">
-              <span class="read-time" id="feat-time-2">⏱️ 12 min read</span>
-            </div>
-          </a>
-          <a href="app-articles.html" class="article-card">
-            <div class="article-tag" id="feat-tag-3">Reading List</div>
-            <h3 id="feat-h-3">10 Essential Productivity Books</h3>
-            <p id="feat-p-3">Our curated reading list for high-performers, including key takeaways from each title.</p>
-            <div class="article-meta">
-              <span class="read-time" id="feat-time-3">⏱️ 9 min read</span>
-            </div>
-          </a>
-          <a href="en/notes/notes-index.html" class="article-card" data-tool="notes/notes-index">
-            <div class="article-tag" id="feat-tag-4">Systems</div>
-            <h3 id="feat-h-4">Actionable Note-Taking</h3>
-            <p id="feat-p-4">Stop just collecting information. Learn how to turn your notes into a second brain that works for you.</p>
-            <div class="article-meta">
-              <span class="read-time" id="feat-time-4">⏱️ 11 min read</span>
-            </div>
-          </a>
-          <a href="app-articles.html" class="article-card">
-            <div class="article-tag" id="feat-tag-5">Focus</div>
-            <h3 id="feat-h-5">Guide to Deep Work</h3>
-            <p id="feat-p-5">How to eliminate distractions and reach a state of flow for your most creative and difficult tasks.</p>
-            <div class="article-meta">
-              <span class="read-time" id="feat-time-5">⏱️ 14 min read</span>
-            </div>
-          </a>
-          <a href="app-articles.html" class="article-card" id="feat-card-6"
-            style="background: #f0fdf4; border-color: #43cea2;">
-            <div class="article-tag" id="feat-tag-6" style="background: #43cea2;">Productivity Gear</div>
-            <h3 id="feat-h-6">Recommended Resources Hub</h3>
-            <p id="feat-p-6">The best physical tools, ergonomic equipment, and resources tested by the TimerHaven team.</p>
-            <div class="article-meta">
-              <span class="read-time" id="feat-time-6">🎯 Curated Picks</span>
-            </div>
-          </a>
-        </div>
-        <div class="view-all-container">
-          <a href="app-articles.html" class="view-all-btn" id="feat-view-all">View All Articles →</a>
-        </div>
-      </div>
-    </section>
+    
 
     <!-- App Promotion Section -->
     <section class="container" aria-labelledby="app-promo-title">
@@ -968,57 +890,18 @@
               <span style="font-size: 0.95rem; font-weight: 700;">Chrome Web Store</span>
             </span>
           </a>
-          <a href="https://apps.apple.com/app/id6756510490" class="store-badge" target="_blank" rel="noopener">
-            <img src="https://tools.applemediaservices.com/api/badges/download-on-the-app-store/black/en-us?size=250x83"
-              alt="Download on the App Store">
-          </a>
           <a href="https://play.google.com/store/apps/details?id=com.sergenet.TimerHavenApp" class="store-badge"
             target="_blank" rel="noopener">
-            <img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.webp"
+            <img src="assets/images/store/google-play-badge.png"
               alt="Get it on Google Play" style="height: 70px; margin-top: -11px;">
           </a>
         </div>
       </div>
     </section>
     <!-- Featured Articles / Productivity Blog Section -->
-    <section class="container mt-5 mb-5" aria-labelledby="articles-title">
-      <h2 id="articles-title" class="text-center mb-4" style="color: #185a9d; font-weight: 700;">Productivity Guides & Insights</h2>
-      <div class="row g-4">
-        <div class="col-md-4">
-          <div class="card h-100 shadow-sm border-0" style="border-radius: 12px; overflow: hidden;">
-            <div class="card-body">
-              <h3 class="card-title h5" id="art-breaks-title" style="color: #43cea2;">The Science of Breaks</h3>
-              <p class="card-text small" id="art-breaks-desc">Learn why workplace recovery is essential for peak mental performance and creativity.</p>
-              <a href="benefits-of-taking-breaks-en.html" class="btn btn-sm btn-outline-primary fw-bold"
-                id="art-breaks-link" data-tool="benefits-of-taking-breaks">Read Guide</a>
-            </div>
-          </div>
-        </div>
-        <div class="col-md-4">
-          <div class="card h-100 shadow-sm border-0" style="border-radius: 12px; overflow: hidden;">
-            <div class="card-body">
-              <h3 class="card-title h5" id="art-timer-title" style="color: #43cea2;">Task Timing Expert</h3>
-              <p class="card-text small" id="art-timer-desc">Master the Task Timer to identify bottlenecks and improve your planning accuracy.</p>
-              <a href="/timer-en.html" class="btn btn-sm btn-outline-primary fw-bold"
-                id="art-timer-link" data-tool="task-timer/task-timer-index">Read Guide</a>
-            </div>
-          </div>
-        </div>
-        <div class="col-md-4">
-          <div class="card h-100 shadow-sm border-0" style="border-radius: 12px; overflow: hidden;">
-            <div class="card-body">
-              <h3 class="card-title h5" id="art-notes-title" style="color: #43cea2;">Actionable Notetaking</h3>
-              <p class="card-text small" id="art-notes-desc">Turn fleeting ideas into finished work with professional capturing and tagging systems.</p>
-              <a href="en/notes/notes-index.html" class="btn btn-sm btn-outline-primary fw-bold" id="art-notes-link"
-                data-tool="notes/notes-index">Read Guide</a>
-        </div>
-      </div>
-    </section>
+    
   </main>
-  <div class="th-ad-slot" data-ad-placement="footer" style="margin:24px auto;max-width:728px;min-height:90px;text-align:center;overflow:hidden">
-<span class="th-ad-label" style="display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;opacity:.55;margin-bottom:4px">Advertisement</span>
-<ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-0467059729557007" data-ad-slot="1522640584" data-ad-format="auto" data-full-width-responsive="true"></ins>
-</div>
+  
 <footer class="main-site-footer">
 <div class="newsletter-signup" style="max-width: 1100px; margin: 0 auto 3rem auto;">
     <div class="newsletter-container">
@@ -1036,7 +919,7 @@
             </div>
             <p id="newsletterMessage" style="margin-top: 1rem; display: none; color: white;"></p>
             <p class="newsletter-privacy">
-                <small>We respect your privacy. View our <a href="/privacy.html" style="color: white; text-decoration: underline;">Privacy Policy</a>.</small>
+                <small>We respect your privacy. View our <a href="privacy.html" style="color: white; text-decoration: underline;">Privacy Policy</a>.</small>
             </p>
         </form>
     </div>
@@ -1049,27 +932,23 @@
     <div class="footer-links">
       <div class="footer-column">
         <h5 id="foot-col-tools">Tools</h5>
-        <a href="/alarm.html">Alarm Clock</a>
-        <a href="/timer.html">Task Timer</a>
-        <a href="/pomodoro.html">Pomodoro</a>
-        <a href="/stopwatch.html">Stopwatch</a>
-        <a href="/world-clock.html">World Clock</a>
+        <a href="alarm.html">Alarm Clock</a>
+        <a href="timer-en.html">Task Timer</a>
+        <a href="pomodoro-en.html">Pomodoro</a>
+        <a href="stopwatch-en.html">Stopwatch</a>
+        <a href="world-clock-en.html">World Clock</a>
       </div>
-      <div class="footer-column">
-        <h5 id="foot-col-res">Resources</h5>
-        <a href="app-articles.html" id="foot-link-blog">Blog</a>
-        <a href="/guides.html" id="foot-link-guides">Guides</a>
-        <a href="app-articles.html" id="foot-link-gear">Gear</a>
-      </div>
+      
       <div class="footer-column">
         <h5 id="foot-col-support">Support</h5>
-        <a href="/about.html" id="foot-link-about">About</a>
-        <a href="/contact.html" id="foot-link-contact">Contact</a>
-        <a href="/pricing.html" id="foot-link-pricing">Pricing</a>
-        <a href="/support.html" id="foot-link-donate">Support Us</a>
+        
+        <a href="contact.html" id="foot-link-contact">Contact</a>
+        <a href="pricing.html" id="foot-link-pricing">Pricing</a>
+        
       </div>
     </div>
   </div>
+<div data-timerhaven="site-link" style="max-width:900px;margin:1.5rem auto;padding:0 1rem;text-align:center;font-size:0.9rem;"><a href="https://timerhaven.com/guides.html" target="_blank" rel="noopener" style="color:#185a9d;font-weight:600;">More guides and articles on timerhaven.com</a></div>
 </footer>
   <style>
     .main-site-footer {
@@ -1186,6 +1065,9 @@
     // TRANSLATIONS & INITIALIZATION
     const translations = {
       en: {
+
+        "tool-alarm-title": "Alarm Clock",
+        "tool-alarm-desc": "Wake up on time with a daily alarm and snooze.",
         "page-title": "TimerHaven: Productivity Suite",
         "language-label": "Language:",
         "header-title": "🕒 TimerHaven Productivity Suite",
@@ -1302,6 +1184,9 @@
         "app-promo-desc": "Get the full TimerHaven suite on your mobile device. Works offline, no trackers unless you opt in, 100% focus."
       },
       fr: {
+
+        "tool-alarm-title": "Réveil",
+        "tool-alarm-desc": "Réglez une alarme quotidienne avec répétition.",
         "page-title": "TimerHaven : Suite de Productivité",
         "language-label": "Langue :",
         "header-title": "🕒 Suite de Productivité TimerHaven",
@@ -1418,6 +1303,9 @@
         "app-promo-desc": "Obtenez la suite complète TimerHaven sur votre appareil mobile. Fonctionne hors ligne, sans traceurs, 100% focus."
       },
       es: {
+
+        "tool-alarm-title": "Despertador",
+        "tool-alarm-desc": "Programa una alarma diaria con repetición.",
         "page-title": "TimerHaven: Suite de Productividad",
         "language-label": "Idioma:",
         "header-title": "🕒 Suite de Productividad TimerHaven",
@@ -1534,6 +1422,9 @@
         "app-promo-desc": "Obtén la suite completa de TimerHaven en tu dispositivo móvil. Funciona sin conexión, sin rastreadores, 100% de enfoque."
       },
       de: {
+
+        "tool-alarm-title": "Wecker",
+        "tool-alarm-desc": "Wecke dich pünktlich mit einem täglichen Alarm und Schlummerfunktion.",
         "page-title": "TimerHaven: Produktivitätssuite",
         "language-label": "Sprache:",
         "header-title": "🕒 TimerHaven Produktivitätssuite",
@@ -1650,6 +1541,9 @@
         "app-promo-desc": "Holen Sie sich die komplette TimerHaven-Suite auf Ihr Mobilgerät. Funktioniert offline, keine Tracker, 100% Fokus."
       },
       ru: {
+
+        "tool-alarm-title": "Будильник",
+        "tool-alarm-desc": "Ставьте ежедневный будильник с повтором сигнала.",
         "page-title": "TimerHaven: Набор инструментов для продуктивности",
         "language-label": "Язык:",
         "header-title": "🕒 TimerHaven — Набор инструментов для продуктивности",
@@ -1766,6 +1660,9 @@
         "app-promo-desc": "Получите полный набор инструментов TimerHaven на своем мобильном устройстве. Работает оффлайн, без трекеров, 100% концентрация."
       },
       el: {
+
+        "tool-alarm-title": "Ξυπνητήρι",
+        "tool-alarm-desc": "Ορίστε καθημερινό ξυπνητήρι με αναβολή.",
         "page-title": "TimerHaven: Σουίτα Παραγωγικότητας",
         "language-label": "Γλώσσα:",
         "header-title": "🕒 TimerHaven Σουίτα Παραγωγικότητας",
@@ -1882,6 +1779,9 @@
         "app-promo-desc": "Αποκτήστε την πλήρη σουίτα TimerHaven στην κινητή συσκευή σας. Λειτουργεί εκτός σύνδεσης, χωρίς ιχνηλάτες, 100% συγκέντρωση."
       },
       ar: {
+
+        "tool-alarm-title": "المنبه",
+        "tool-alarm-desc": "اضبط منبهاً يومياً مع خاصية التكرار.",
         "page-title": "تايمرهافن: مجموعة أدوات الإنتاجية",
         "language-label": "اللغة:",
         "header-title": "🕒 تايمرهافن مجموعة أدوات الإنتاجية",
@@ -2052,13 +1952,17 @@
             // Strip trailing -xx (two-letter language) if present
             tool = tool.replace(/-([a-z]{2})$/i, '');
             if (!tool) return;
+            // Alarm is the one tool with no -en twin: alarm.html is the published English
+            // page, so tool-<lang>.html asked for a file that 404s - on the website and in
+            // the app, where tapping the Alarm tile loaded nothing.
+            if (tool === 'alarm' && lang === 'en') { a.setAttribute('href', 'alarm.html'); return; }
             // Always append selected language code to produce tool-<lang>.html
             let newHref = '';
-            if (tool.indexOf('/') !== -1) {
+            if (tool.indexOf('index.html') !== -1) {
               // it's a nested guide, e.g. "task-timer/task-timer-index"
               // target is /{lang}/task-timer/timer.html
               // On file:// protocol, avoid leading slash to remain relative
-              newHref = (location.protocol === 'file:' ? '' : '/') + lang + '/' + tool + '.html';
+              newHref = (location.protocol === 'file:' ? '' : 'index.html') + lang + 'index.html' + tool + '.html';
             } else {
               // it's a root-level tool, e.g. "timer" -> "timer-fr.html"
               newHref = `${tool}-${lang}.html`;
@@ -2069,7 +1973,7 @@
 
             // Only force absolute URL if NOT on file:// protocol
             if (location.protocol !== 'file:') {
-              a.href = newHref.startsWith('/') ? newHref : (location.origin.replace(/\/$/, '') + '/' + newHref);
+              a.href = newHref.startsWith('index.html') ? newHref : (location.origin.replace(/\/$/, '') + 'index.html' + newHref);
             }
           } catch (e) {
             // ignore per-anchor errors
@@ -2086,11 +1990,11 @@
         const lang = getStoredLang() || 'en';
         const replacements = {
           'currency.html': `currency-${lang}.html`,
-          '/currency.html': `currency-${lang}.html`,
-          'currency-how-to.html': `currency-how-to-${lang}.html`,
-          '/currency-how-to.html': `currency-how-to-${lang}.html`,
-          'currency-tips.html': `currency-tips-${lang}.html`,
-          '/currency-tips.html': `currency-tips-${lang}.html`
+          'currency.html': `currency-${lang}.html`,
+          'https://timerhaven.com/currency-how-to.html': `currency-how-to-${lang}.html`,
+          'https://timerhaven.com/currency-how-to.html': `currency-how-to-${lang}.html`,
+          'https://timerhaven.com/currency-tips.html': `currency-tips-${lang}.html`,
+          'https://timerhaven.com/currency-tips.html': `currency-tips-${lang}.html`
         };
         Object.keys(replacements).forEach(function (key) {
           const nodes = document.querySelectorAll('a[href="' + key + '"]');
@@ -2105,11 +2009,11 @@
           try {
             const attr = a.getAttribute('href') || '';
             if (attr.match(/(^|\/)currency(\.html)?($|\?)/i)) {
-              a.href = '/' + replacements['currency.html'];
+              a.href = 'index.html' + replacements['currency.html'];
             } else if (attr.match(/(^|\/)currency-how-to(\.html)?($|\?)/i)) {
-              a.href = '/' + replacements['currency-how-to.html'];
+              a.href = 'index.html' + replacements['https://timerhaven.com/currency-how-to.html'];
             } else if (attr.match(/(^|\/)currency-tips(\.html)?($|\?)/i)) {
-              a.href = '/' + replacements['currency-tips.html'];
+              a.href = 'index.html' + replacements['https://timerhaven.com/currency-tips.html'];
             }
           } catch (e) { }
         });
@@ -2158,8 +2062,7 @@
       }
     });
   </script>
-  <script defer src="/ko-fi-widget.js"></script>
-  <script defer src="/assets/newsletter.js"></script>
+  <script defer src="assets/newsletter.js"></script>
 
   <script>
     window.addEventListener('load', function() {
@@ -2172,16 +2075,12 @@
   </script>
   <script src="assets/js/tool-directory.js"></script>
 
-<nav class="th-page-nav" aria-label="Home / Back" style="max-width:1100px;margin:0 auto 8px;padding:8px 16px 0;display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
-  <a href="/" style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:999px;border:1px solid currentColor;text-decoration:none;font-size:14px;opacity:.85">&#8962; Home</a>
-  <button type="button" data-th-back style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:14px;opacity:.85">&#8592; Back</button>
-</nav>
-<button type="button" data-th-top aria-label="Back to top" title="Back to top" style="position:fixed;right:18px;bottom:18px;z-index:2147483000;width:44px;height:44px;border-radius:50%;border:1px solid rgba(0,0,0,.15);background:rgba(255,255,255,.92);color:#222;font-size:20px;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18);display:none">&#8593;</button>
+
 <script>
 (function () {
   var back = document.querySelector('[data-th-back]');
   if (back) back.addEventListener('click', function () {
-    if (window.history.length > 1) { window.history.back(); } else { window.location.href = '/'; }
+    if (window.history.length > 1) { window.history.back(); } else { window.location.href = 'index.html'; }
   });
   var top = document.querySelector('[data-th-top]');
   if (top) {
@@ -2199,7 +2098,7 @@
 
 
 <!-- th-pwa:begin -->
-<script src="/assets/js/install.js" defer data-th-tool="home" data-th-scheme="/manifests/home-en.json"></script>
+
 <!-- th-pwa:end -->
 </body>
 
