@@ -1,2 +1,0 @@
-# Disable Passenger for this directory to allow PHP execution
-PassengerEnabled off
