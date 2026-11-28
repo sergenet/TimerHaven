@@ -15,7 +15,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.sergenet.TimerHavenApp",
-      "buildNumber": "68",
+      "buildNumber": "69",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -42,6 +42,7 @@
     },
     "plugins": [
       "./plugins/withFmtConsteval",
+      "./plugins/withAudioSessionPlayback",
       [
         "expo-location",
         {

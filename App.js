@@ -272,6 +272,11 @@ export default function App() {
           allowUniversalAccessFromFileURLs
           javaScriptEnabled
           domStorageEnabled
+          // WKWebView otherwise refuses audio that starts without a tap, and an
+          // alarm fires from a timer with no gesture at all - which is why the
+          // ring showed up but stayed silent. Inline media keeps it in the page.
+          mediaPlaybackRequiresUserAction={false}
+          allowsInlineMediaPlayback
           allowsBackForwardNavigationGestures
           setSupportMultipleWindows={false}
           injectedJavaScriptBeforeContentLoaded={Platform.OS === 'ios' ? GEO_SHIM : undefined}
