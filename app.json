@@ -2,20 +2,14 @@
   "expo": {
     "name": "TimerHavenApp",
     "slug": "TimerHavenApp",
-    "version": "1.2.3",
+    "version": "1.2.4",
     "orientation": "portrait",
     "icon": "./assets/icon-clock-1024.png",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.sergenet.TimerHavenApp",
-      "buildNumber": "72",
+      "buildNumber": "74",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -26,8 +20,7 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-clock-foreground.png",
         "backgroundColor": "#F2F2F2"
-      },
-      "edgeToEdgeEnabled": true
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -47,6 +40,15 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "TimerHaven uses your location only to show the weather where you are."
+        }
+      ],
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
         }
       ]
     ]
