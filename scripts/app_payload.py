@@ -959,6 +959,42 @@ def drop_non_tool_data_tools(text):
     return DATA_TOOL_RE.sub(one, text)
 
 
+# The editorial intro every tool page carries above its form: a paragraph of
+# marketing prose, a workflow tip and an author byline with a last-updated date.
+# It is written for a reader who arrived from search, and inside the app it is the
+# one thing above the tool on every page - the planner's form sat below the fold.
+TOOL_INTRO_RE = re.compile(r'<div[^>]*id="tool-help"[^>]*>', re.I)
+# The newsletter panel: a full-width card with an envelope icon, a headline
+# ("Master Remote Collaboration") and a signup form. The app does not deliver that
+# newsletter, so the panel offered something it could not finish and took the
+# bottom of a phone screen. One quiet line points at the website instead.
+NEWSLETTER_RE = re.compile(r'<div[^>]*class="[^"]*newsletter-signup[^"]*"[^>]*>', re.I)
+SUBSCRIBE_LABELS = {
+    'en': 'Weekly productivity tips: subscribe at timerhaven.com',
+    'ar': 'نصائح إنتاجية أسبوعية: اشترك على timerhaven.com',
+    'de': 'Wöchentliche Produktivitätstipps: timerhaven.com abonnieren',
+    'el': 'Εβδομαδιαίες συμβουλές παραγωγικότητας: εγγραφείτε στο timerhaven.com',
+    'es': 'Consejos semanales de productividad: suscríbete en timerhaven.com',
+    'fr': 'Conseils de productivité hebdomadaires : abonnez-vous sur timerhaven.com',
+    'ru': 'Еженедельные советы по продуктивности: подпишитесь на timerhaven.com',
+}
+SUBSCRIBE_NOTE = ('<p style="margin:14px 10px 6px;font-size:.8rem;line-height:1.4;'
+                  'color:#64748b;text-align:center">%s</p>')
+
+
+def trim_website_prose(text, page, build):
+    """Drop the editorial intro and turn the newsletter panel into a line of text."""
+    text = remove_all_elements(text, TOOL_INTRO_RE, 'div')
+    while True:
+        span = element_span(text, NEWSLETTER_RE, 'div')
+        if span is None:
+            break
+        lang = build.lang_of(page)
+        note = SUBSCRIBE_NOTE % SUBSCRIBE_LABELS.get(lang, SUBSCRIBE_LABELS['en'])
+        text = text[:span[0]] + note + text[span[1]:]
+    return text
+
+
 def inject_launcher_style(text, page):
     """One screen, sixteen tools, no scrolling: app-only launcher styling."""
     if 'data-timerhaven="app-launcher"' in text:
@@ -1335,6 +1371,7 @@ def bundle(build, rel):
     text = strip_website_only(raw)
     text = strip_monetization(text)
     text = drop_store_promos(text, build.cfg)
+    text = trim_website_prose(text, rel, build)
     if build.cfg['dead_i18n_keys']:
         text = strip_i18n_keys(text, build.cfg['dead_i18n_keys'])
     # The tip jar is a website widget that floats over the tool grid. The app has
