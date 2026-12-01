@@ -150,6 +150,20 @@ ARTICLES_SECTION_RE = re.compile(
 # cards headed by the articles-title heading and linked to guide pages.
 GUIDES_SECTION_RE = re.compile(
     r'<section\b[^>]*\baria-labelledby=["\']articles-title["\'][^>]*>', re.I)
+# Long-form reading material that sits beside and below every tool: the article
+# card ("How to use…" plus a tip of the day), the FAQ disclosure and the SEO
+# article. The app ships the tools, so these are removed outright instead of
+# padding the page - on a phone the article card is hidden by CSS anyway, which
+# left the FAQ and article as the only thing below the fold.
+ARTICLE_CARD_RE = re.compile(
+    r'<div\b[^>]*class=["\'][^"\']*\barticle-card\b[^"\']*["\'][^>]*>', re.I)
+FAQ_BLOCK_RE = re.compile(
+    r'<details\b[^>]*class=["\'][^"\']*\bfaq-section\b[^"\']*["\'][^>]*>', re.I)
+SEO_ARTICLE_RE = re.compile(
+    r'<section\b[^>]*class=["\'][^"\']*\bseo-content\b[^"\']*["\'][^>]*>', re.I)
+# A "more guides" footer line left over from an older payload: the app is the
+# tools plus the subscription window, so it is stripped if a page still has one.
+SITE_LINK_RE = re.compile(r'<div\b[^>]*\bdata-timerhaven=["\']site-link["\'][^>]*>[\s\S]*?</div>\s*', re.I)
 FOOTER_COLUMN_RE = re.compile(
     r'<div\b[^>]*class=["\'][^"\']*\bfooter-column\b[^"\']*["\'][^>]*>', re.I)
 FOOTER_LINKS_RE = re.compile(
@@ -308,21 +322,34 @@ PRO_MODAL_JS_RE = re.compile(
     r'\n[ \t]*// --- Pro Modal Trigger ---\n'
     r'[ \t]*let proModalInstance = null;\n')
 
-# One small pointer to the content the app deliberately leaves on the website.
-SITE_LINK_URL = 'https://timerhaven.com/guides.html'
-SITE_LINK_TEXT = {
-    'en': 'More guides and articles on timerhaven.com',
-    'ar': 'المزيد من الأدلة والمقالات على timerhaven.com',
-    'de': 'Weitere Anleitungen und Artikel auf timerhaven.com',
-    'el': 'Περισσότεροι οδηγοί και άρθρα στο timerhaven.com',
-    'es': 'Más guías y artículos en timerhaven.com',
-    'fr': "Plus de guides et d'articles sur timerhaven.com",
-    'ru': 'Больше руководств и статей на timerhaven.com',
-}
-
 # Floating Back/Home for every page that is not the launcher. The WebView has no
 # chrome of its own, so without this a tool page was a one-way trip: a locale
 # build of 1.1.6 left its testers with nothing to tap.
+# The launcher inside the app: sixteen plain menu rows on one screen. The website
+# keeps its coloured cards, promo banner and hero; in a 360dp-wide WebView those
+# cards run past the fold, so the app gets a flat menu instead. The column count
+# follows the width rather than being pinned at two: at 160dp a phone still gets
+# two columns, while an iPad laid the same two out across 500dp each and the row
+# borders read as a list instead of a menu.
+APP_LAUNCHER_STYLE = """<style data-timerhaven="app-launcher">
+  .app-promo-banner,.hero-app-promo,#header-subtitle,#header-desc,
+  .tools-heading,.tools-subheading,.tool-filter-wrapper,.tool-search-box,
+  .app-promo-section,.main-site-footer,.main-header h1{display:none !important}
+  html,body{margin:0 !important;padding:0 !important;background:#f8fafc !important}
+  .main-header{margin:0 !important;padding:0 !important;background:none !important;min-height:0 !important}
+  main,#tools-section{margin:0 !important;padding:0 !important}
+  .language-select{justify-content:flex-end !important;margin:6px 10px 6px !important;padding:0 !important;gap:4px !important}
+  .language-select label{display:none !important}
+  .language-select select{font-size:.78rem !important;padding:2px 6px !important;min-height:0 !important}
+  #tools.tool-grid{display:grid !important;grid-template-columns:repeat(auto-fill,minmax(160px,1fr)) !important;gap:5px !important;max-width:none !important;margin:0 !important;padding:0 8px 8px !important}
+  #tools .menu-card{min-height:0 !important;height:auto !important;padding:7px 9px !important;border-radius:8px !important;border:1px solid #e2e8f0 !important;background:#fff !important;box-shadow:none !important;text-align:left !important;display:flex !important;flex-direction:row !important;align-items:center !important;justify-content:flex-start !important;gap:8px !important}
+  #tools .menu-card:hover{transform:none !important;box-shadow:none !important;border-color:#e2e8f0 !important}
+  #tools .menu-card .menu-description{display:none !important}
+  #tools .menu-card .menu-icon{font-size:.95rem !important;line-height:1 !important;padding:0 !important;margin:0 !important;background:none !important;color:#185a9d !important;width:18px !important;text-align:center !important}
+  #tools .menu-card .menu-icon img,#tools .menu-card .menu-icon .pomodoro-emoji{display:none !important}
+  #tools .menu-card .menu-title{font-size:.78rem !important;line-height:1.2 !important;margin:0 !important;color:#1e293b !important}
+</style>"""
+
 NAV_LABELS = {
     'en': ('Back', 'Home'),
     'ar': ('رجوع', 'الرئيسية'),
@@ -349,6 +376,23 @@ MANIFEST_EXTS = {'.html', '.htm', '.css', '.asset', '.woff2', '.woff', '.ttf', '
 # page quietly used its built-in fallback list - the city pickers showed a stub
 # while the full data sat next to them. XHR is allowed over the granted read
 # access on both platforms, so local requests are routed through it.
+# Blocks this generator injects. The build input under TimerHaven/assets/www is a
+# synced copy of the Android assets, so it already carries these from the previous
+# run - and each injector skips a page whose marker is present. A change to the
+# launcher styling or to the fetch shim therefore never reached a payload built
+# from that tree. They are stripped here and re-injected from these constants.
+# The nav pill's anchor goes with its style: leaving the anchor behind made
+# inject_app_nav return early and the pill lost its CSS.
+INJECTED_BLOCK_RE = re.compile(
+    r'<(?:style|script|a)[^>]*data-timerhaven=[^>]*>[\s\S]*?</(?:style|script|a)>\s*',
+    re.I)
+
+
+def strip_injected_blocks(text):
+    """Remove previously injected app blocks so the current ones are used."""
+    return INJECTED_BLOCK_RE.sub('', text)
+
+
 FETCH_SHIM = """<script data-timerhaven="fetch-shim">
 (function () {
   if (window.__thFetchShim || typeof fetch !== 'function') return;
@@ -365,9 +409,14 @@ FETCH_SHIM = """<script data-timerhaven="fetch-shim">
       catch (e) { reject(e); return; }
       x.onload = function () {
         var body = x.responseText;
+        // A file:// read answers with status 0 in WKWebView even when the body
+        // arrived, so a zero status plus a body is a hit. Judging success by the
+        // status alone rejected every good read, and the city pickers in weather,
+        // world clock and meeting planner dropped to their stub lists on iOS.
+        var ok = (x.status >= 200 && x.status < 300) || (x.status === 0 && !!body);
         resolve({
-          ok: x.status >= 200 && x.status < 300,
-          status: x.status,
+          ok: ok,
+          status: ok && !x.status ? 200 : x.status,
           url: url,
           text: function () { return Promise.resolve(body); },
           json: function () { return Promise.resolve(JSON.parse(body)); }
@@ -713,6 +762,12 @@ def strip_site_chrome(build, text, page):
     text = remove_element(text, ARTICLES_SECTION_RE, 'section')
     text = remove_element(text, ARTICLES_SECTION_RE, 'div')
     text = remove_element(text, GUIDES_SECTION_RE, 'section')
+    # Guides and FAQs belong on timerhaven.com; inside the app they were the whole
+    # of the page below the tool.
+    text = remove_all_elements(text, ARTICLE_CARD_RE, 'div')
+    text = remove_all_elements(text, FAQ_BLOCK_RE, 'details')
+    text = remove_all_elements(text, SEO_ARTICLE_RE, 'section')
+    text = SITE_LINK_RE.sub('', text)
     text = remove_all_elements(text, AD_SLOT_RE, 'div')
     text = remove_all_elements(text, AD_WRAPPER_RE, 'div')
 
@@ -754,21 +809,52 @@ def drop_non_tool_data_tools(text):
     return DATA_TOOL_RE.sub(one, text)
 
 
-def inject_site_link(text, lang):
-    """One small pointer to the guides and articles that live on the website."""
-    if 'data-timerhaven="site-link"' in text:
+# The editorial intro every tool page carries above its form: a paragraph of
+# marketing prose, a workflow tip and an author byline with a last-updated date.
+# It is written for a reader who arrived from search, and inside the app it is the
+# one thing above the tool on every page - the planner's form sat below the fold.
+TOOL_INTRO_RE = re.compile(r'<div[^>]*id="tool-help"[^>]*>', re.I)
+# The newsletter panel: a full-width card with an envelope icon, a headline
+# ("Master Remote Collaboration") and a signup form. The app does not deliver that
+# newsletter, so the panel offered something it could not finish and took the
+# bottom of a phone screen. One quiet line points at the website instead.
+NEWSLETTER_RE = re.compile(r'<div[^>]*class="[^"]*newsletter-signup[^"]*"[^>]*>', re.I)
+SUBSCRIBE_LABELS = {
+    'en': 'Weekly productivity tips: subscribe at timerhaven.com',
+    'ar': 'نصائح إنتاجية أسبوعية: اشترك على timerhaven.com',
+    'de': 'Wöchentliche Produktivitätstipps: timerhaven.com abonnieren',
+    'el': 'Εβδομαδιαίες συμβουλές παραγωγικότητας: εγγραφείτε στο timerhaven.com',
+    'es': 'Consejos semanales de productividad: suscríbete en timerhaven.com',
+    'fr': 'Conseils de productivité hebdomadaires : abonnez-vous sur timerhaven.com',
+    'ru': 'Еженедельные советы по продуктивности: подпишитесь на timerhaven.com',
+}
+SUBSCRIBE_NOTE = ('<p style="margin:14px 10px 6px;font-size:.8rem;line-height:1.4;'
+                  'color:#64748b;text-align:center">%s</p>')
+
+
+def trim_website_prose(text, page, build):
+    """Drop the editorial intro and turn the newsletter panel into a line of text."""
+    text = remove_all_elements(text, TOOL_INTRO_RE, 'div')
+    while True:
+        span = element_span(text, NEWSLETTER_RE, 'div')
+        if span is None:
+            break
+        lang = build.lang_of(page)
+        note = SUBSCRIBE_NOTE % SUBSCRIBE_LABELS.get(lang, SUBSCRIBE_LABELS['en'])
+        text = text[:span[0]] + note + text[span[1]:]
+    return text
+
+
+def inject_launcher_style(text, page):
+    """One screen, sixteen tools, no scrolling: app-only launcher styling."""
+    if 'data-timerhaven="app-launcher"' in text:
         return text
-    block = ('<div data-timerhaven="site-link" style="max-width:900px;margin:1.5rem auto;padding:0 1rem;'
-             'text-align:center;font-size:0.9rem;">'
-             '<a href="%s" target="_blank" rel="noopener" style="color:#185a9d;font-weight:600;">%s</a>'
-             '</div>\n' % (SITE_LINK_URL, SITE_LINK_TEXT.get(lang, SITE_LINK_TEXT['en'])))
-    i = text.lower().rfind('</footer>')
-    if i >= 0:
-        return text[:i] + block + text[i:]
-    i = text.lower().rfind('</body>')
-    if i >= 0:
-        return text[:i] + block + text[i:]
-    return text + block
+    if not re.match(r'^index(?:-[a-z]{2})?\.html$', page, re.I):
+        return text
+    i = text.lower().rfind('</head>')
+    if i < 0:
+        return text
+    return text[:i] + APP_LAUNCHER_STYLE + text[i:]
 
 
 def inject_app_nav(text, page, build):
@@ -1126,11 +1212,13 @@ def bundle(build, rel):
 
     with io.open(source, encoding='utf-8', errors='replace') as fh:
         raw = fh.read()
+    raw = strip_injected_blocks(raw)
 
     before = len(re.findall(r'googletagmanager|adsbygoogle|gtag\s*\(', raw, re.I))
     text = strip_website_only(raw)
     text = strip_monetization(text)
     text = drop_store_promos(text, build.cfg)
+    text = trim_website_prose(text, rel, build)
     if build.cfg['dead_i18n_keys']:
         text = strip_i18n_keys(text, build.cfg['dead_i18n_keys'])
     # The tip jar is a website widget that floats over the tool grid. The app has
@@ -1145,7 +1233,8 @@ def bundle(build, rel):
     # payload, and rewrite_refs leaves it untouched, which is what this needs.
     text = inject_shim(absolutise_endpoints(rewrite_refs(build, text, rel)))
     text = fix_tool_count(text)
-    text = inject_site_link(text, build.lang_of(rel))
+    # No "more guides" line: the app is the tools and the subscription window.
+    text = inject_launcher_style(text, rel)
     text = inject_app_nav(text, rel, build)
     if before:
         build.stripped.append(rel)
