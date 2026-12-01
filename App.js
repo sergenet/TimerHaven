@@ -149,6 +149,67 @@ const PAGE_PROBE = `(function () {
   } catch (e) {}
 })();`;
 
+// WKWebView gives a page loaded from file:// an opaque origin, and it refuses the
+// cross-origin fetches that page makes: the weather tool's open-meteo lookups came
+// back as a network error on iPhone and iPad while the same page worked in the
+// Android app, whose Chromium WebView allows them. The request is made by the
+// native runtime instead, which answers through NSURLSession and has no CORS.
+// Only the weather endpoints are bridged, so nothing else about the payload's
+// networking changes.
+const HTTP_HOSTS = ['api.open-meteo.com', 'geocoding-api.open-meteo.com'];
+
+const HTTP_SHIM = `(function () {
+  if (window.__thHttpBridge) return;
+  var native = window.fetch;
+  var hosts = ${JSON.stringify(HTTP_HOSTS)};
+  var seq = 0;
+  var pending = {};
+  function hostOf(url) {
+    var m = /^(?:https?:)?\\/\\/([^\\/?#]+)/i.exec(url || '');
+    return m ? m[1].toLowerCase() : '';
+  }
+  function bridged(url) {
+    var h = hostOf(url);
+    for (var i = 0; i < hosts.length; i++) if (h === hosts[i]) return true;
+    return false;
+  }
+  function send(msg) { try { window.ReactNativeWebView.postMessage(JSON.stringify(msg)); } catch (e) {} }
+  window.__thHttpBridge = {
+    resolve: function (id, body, status) {
+      var entry = pending[id];
+      if (!entry) return;
+      delete pending[id];
+      entry.resolve({
+        ok: status >= 200 && status < 300,
+        status: status,
+        url: entry.url,
+        text: function () { return Promise.resolve(body); },
+        json: function () { return Promise.resolve(JSON.parse(body)); }
+      });
+    },
+    reject: function (id, message) {
+      var entry = pending[id];
+      if (!entry) return;
+      delete pending[id];
+      entry.reject(new TypeError(message || 'Failed to fetch'));
+    }
+  };
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (!bridged(url)) return native.apply(window, arguments);
+    return new Promise(function (resolve, reject) {
+      var id = ++seq;
+      pending[id] = { resolve: resolve, reject: reject, url: url };
+      send({ type: 'http:get', id: id, url: url });
+      setTimeout(function () {
+        if (!pending[id]) return;
+        delete pending[id];
+        reject(new TypeError('request timed out'));
+      }, 20000);
+    });
+  };
+})();`;
+
 export default function App() {
   const webViewRef = useRef(null);
   const canGoBackRef = useRef(false);
@@ -229,6 +290,31 @@ export default function App() {
     }
   }, []);
 
+  // Perform the weather lookups the HTTP_SHIM forwards from the page, and hand the
+  // body back. The host is re-checked here so the page cannot turn the bridge into
+  // a general-purpose request proxy.
+  const answerHttpRequest = useCallback(async (request) => {
+    const view = webViewRef.current;
+    if (!view) return;
+    const inject = (code) => view.injectJavaScript(code + ';true;');
+    const id = Number(request.id) || 0;
+    const url = String(request.url || '');
+    const match = /^https?:\/\/([^/?#]+)/i.exec(url);
+    const host = match ? match[1].toLowerCase() : '';
+    if (HTTP_HOSTS.indexOf(host) === -1) {
+      inject('window.__thHttpBridge && window.__thHttpBridge.reject(' + id + ', ' + JSON.stringify('host not allowed: ' + host) + ')');
+      return;
+    }
+    try {
+      const response = await fetch(url, { headers: { Accept: 'application/json' } });
+      const body = await response.text();
+      inject('window.__thHttpBridge && window.__thHttpBridge.resolve(' + id + ', ' + JSON.stringify(body) + ', ' + (response.status || 200) + ')');
+    } catch (e) {
+      const message = JSON.stringify(String((e && e.message) || e));
+      inject('window.__thHttpBridge && window.__thHttpBridge.reject(' + id + ', ' + message + ')');
+    }
+  }, []);
+
   // The page reports back once its own script has run; a page that loads without its
   // tiles means the WebView got the file but the markup/script did not survive.
   const handleMessage = useCallback((event) => {
@@ -240,13 +326,17 @@ export default function App() {
           answerGeolocation(message);
           return;
         }
+        if (message && message.type === 'http:get') {
+          answerHttpRequest(message);
+          return;
+        }
       } catch (e) {}
     }
     // Only the launcher has tool tiles, so an empty page is judged by whether the
     // document produced any text at all; the tile count is reported for the launcher.
     const empty = /\btext 0\b/.test(data) || (/\bentry 1\b/.test(data) && /\btiles 0\b/.test(data));
     if (empty) setDiagnostic('page rendered empty: ' + data);
-  }, [answerGeolocation]);
+  }, [answerGeolocation, answerHttpRequest]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -279,7 +369,7 @@ export default function App() {
           allowsInlineMediaPlayback
           allowsBackForwardNavigationGestures
           setSupportMultipleWindows={false}
-          injectedJavaScriptBeforeContentLoaded={Platform.OS === 'ios' ? GEO_SHIM : undefined}
+          injectedJavaScriptBeforeContentLoaded={Platform.OS === 'ios' ? GEO_SHIM + '\n' + HTTP_SHIM : undefined}
           injectedJavaScript={PAGE_PROBE}
           onMessage={handleMessage}
           onError={handleError}

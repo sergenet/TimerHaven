@@ -338,7 +338,10 @@ PRO_MODAL_JS_RE = re.compile(
 # build of 1.1.6 left its testers with nothing to tap.
 # The launcher inside the app: sixteen plain menu rows on one screen. The website
 # keeps its coloured cards, promo banner and hero; in a 360dp-wide WebView those
-# cards run past the fold, so the app gets a flat two-column menu instead.
+# cards run past the fold, so the app gets a flat menu instead. The column count
+# follows the width rather than being pinned at two: at 160dp a phone still gets
+# two columns, while an iPad laid the same two out across 500dp each and the row
+# borders read as a list instead of a menu.
 APP_LAUNCHER_STYLE = """<style data-timerhaven="app-launcher">
   .app-promo-banner,.hero-app-promo,#header-subtitle,#header-desc,
   .tools-heading,.tools-subheading,.tool-filter-wrapper,.tool-search-box,
@@ -349,7 +352,7 @@ APP_LAUNCHER_STYLE = """<style data-timerhaven="app-launcher">
   .language-select{justify-content:flex-end !important;margin:6px 10px 6px !important;padding:0 !important;gap:4px !important}
   .language-select label{display:none !important}
   .language-select select{font-size:.78rem !important;padding:2px 6px !important;min-height:0 !important}
-  #tools.tool-grid{display:grid !important;grid-template-columns:1fr 1fr !important;gap:5px !important;max-width:none !important;margin:0 !important;padding:0 8px 8px !important}
+  #tools.tool-grid{display:grid !important;grid-template-columns:repeat(auto-fill,minmax(160px,1fr)) !important;gap:5px !important;max-width:none !important;margin:0 !important;padding:0 8px 8px !important}
   #tools .menu-card{min-height:0 !important;height:auto !important;padding:7px 9px !important;border-radius:8px !important;border:1px solid #e2e8f0 !important;background:#fff !important;box-shadow:none !important;text-align:left !important;display:flex !important;flex-direction:row !important;align-items:center !important;justify-content:flex-start !important;gap:8px !important}
   #tools .menu-card:hover{transform:none !important;box-shadow:none !important;border-color:#e2e8f0 !important}
   #tools .menu-card .menu-description{display:none !important}
@@ -513,6 +516,23 @@ MANIFEST_EXTS = {'.html', '.htm', '.css', '.asset', '.woff2', '.woff', '.ttf', '
 # page quietly used its built-in fallback list - the city pickers showed a stub
 # while the full data sat next to them. XHR is allowed over the granted read
 # access on both platforms, so local requests are routed through it.
+# Blocks this generator injects. The build input under TimerHaven/assets/www is a
+# synced copy of the Android assets, so it already carries these from the previous
+# run - and each injector skips a page whose marker is present. A change to the
+# launcher styling or to the fetch shim therefore never reached a payload built
+# from that tree. They are stripped here and re-injected from these constants.
+# The nav pill's anchor goes with its style: leaving the anchor behind made
+# inject_app_nav return early and the pill lost its CSS.
+INJECTED_BLOCK_RE = re.compile(
+    r'<(?:style|script|a)[^>]*data-timerhaven=[^>]*>[\s\S]*?</(?:style|script|a)>\s*',
+    re.I)
+
+
+def strip_injected_blocks(text):
+    """Remove previously injected app blocks so the current ones are used."""
+    return INJECTED_BLOCK_RE.sub('', text)
+
+
 FETCH_SHIM = """<script data-timerhaven="fetch-shim">
 (function () {
   if (window.__thFetchShim || typeof fetch !== 'function') return;
@@ -529,9 +549,14 @@ FETCH_SHIM = """<script data-timerhaven="fetch-shim">
       catch (e) { reject(e); return; }
       x.onload = function () {
         var body = x.responseText;
+        // A file:// read answers with status 0 in WKWebView even when the body
+        // arrived, so a zero status plus a body is a hit. Judging success by the
+        // status alone rejected every good read, and the city pickers in weather,
+        // world clock and meeting planner dropped to their stub lists on iOS.
+        var ok = (x.status >= 200 && x.status < 300) || (x.status === 0 && !!body);
         resolve({
-          ok: x.status >= 200 && x.status < 300,
-          status: x.status,
+          ok: ok,
+          status: ok && !x.status ? 200 : x.status,
           url: url,
           text: function () { return Promise.resolve(body); },
           json: function () { return Promise.resolve(JSON.parse(body)); }
@@ -1304,6 +1329,7 @@ def bundle(build, rel):
 
     with io.open(source, encoding='utf-8', errors='replace') as fh:
         raw = fh.read()
+    raw = strip_injected_blocks(raw)
 
     before = len(re.findall(r'googletagmanager|adsbygoogle|gtag\s*\(', raw, re.I))
     text = strip_website_only(raw)
