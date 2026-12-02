@@ -149,18 +149,48 @@ const PAGE_PROBE = `(function () {
   } catch (e) {}
 })();`;
 
-// The weather tool's open-meteo lookups run from a file:// page. WKWebView only
-// allows those when the WebView carries universal file access, which it does here;
-// with that in place WebKit reaches the hosts itself and answers with the body.
-// A bridge to the native runtime stays behind it as a fallback for the case where
-// WebKit refuses the request or stalls, but it is no longer the only route: routing
-// every lookup through it meant a bridge that never answered left the page
-// reporting "Error fetching forecast" after a 20 second wait.
+// The weather tool's open-meteo lookups run from a file:// page, and on iOS both
+// transports reach the network: the diagnostic line once read "weather lookup
+// failed: Fetch request has been canceled", which is React Native's own fetch
+// rejecting when the abort timer in the bridge fired. So the bridge was never the
+// broken part - the request simply outlived its 9 second budget. The native route
+// therefore goes first with a budget a slow mobile connection can use, and WebKit
+// stays behind it for the case where the runtime itself is unavailable. Universal
+// file access stays on as well: with open-meteo answering `Access-Control-Allow-
+// Origin: *`, that is what a working WebKit route needs.
 const HTTP_HOSTS = ['api.open-meteo.com', 'geocoding-api.open-meteo.com'];
 
-// The page waits no longer than this for a lookup to come back, in either route.
+// How long each route may take before the other one is tried. The bridge leads
+// because it demonstrably dispatches; 15 s keeps a stalled lookup from looking like
+// a frozen app while still surviving a cold cellular connect.
+const HTTP_BRIDGE_TIMEOUT_MS = 15000;
 const HTTP_NATIVE_TIMEOUT_MS = 6000;
-const HTTP_BRIDGE_TIMEOUT_MS = 10000;
+
+// A failed lookup on its own cannot say whether the weather host was unreachable or
+// the phone had no usable network at all, and the fix is different for each. One
+// small file from the site's own domain answers that, so the diagnostic line names
+// the culprit instead of reporting the same failure twice.
+const CONTROL_URL = 'https://timerhaven.com/robots.txt';
+const CONTROL_TIMEOUT_MS = 5000;
+
+async function probeControlHost() {
+  const started = Date.now();
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller
+    ? setTimeout(() => { try { controller.abort(); } catch (e) {} }, CONTROL_TIMEOUT_MS)
+    : null;
+  try {
+    const response = await fetch(CONTROL_URL, {
+      headers: { Accept: 'text/plain' },
+      signal: controller ? controller.signal : undefined,
+    });
+    return 'control host ok (' + (Date.now() - started) + ' ms, HTTP ' + (response.status || 0) + ')';
+  } catch (e) {
+    return 'control host failed too after ' + (Date.now() - started) + ' ms: ' + String((e && e.message) || e);
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
 
 const HTTP_SHIM = `(function () {
   if (window.__thHttpBridge) return;
@@ -217,7 +247,7 @@ const HTTP_SHIM = `(function () {
       if (controller) opts.signal = controller.signal;
       var timer = setTimeout(function () {
         try { if (controller) controller.abort(); } catch (e) {}
-        reject(new TypeError('native fetch timed out'));
+        reject(new TypeError('webkit: no answer after ' + nativeWait + ' ms'));
       }, nativeWait);
       var request;
       try { request = native.call(window, url, opts); }
@@ -247,14 +277,16 @@ const HTTP_SHIM = `(function () {
       setTimeout(function () {
         if (!pending[id]) return;
         delete pending[id];
-        reject(new TypeError('native bridge timed out'));
+        reject(new TypeError('bridge: no answer after ' + bridgeWait + ' ms'));
       }, bridgeWait);
     });
   }
   window.fetch = function (input, init) {
     var url = typeof input === 'string' ? input : (input && input.url) || '';
     if (!bridged(url)) return native.apply(window, arguments);
-    return viaWebKit(url, init).catch(function () { return viaRuntime(url); });
+    // Native first: it is the route that reached the network on device, and it is
+    // not subject to the WebView's file-origin rules. WebKit is the backup.
+    return viaRuntime(url).catch(function () { return viaWebKit(url, init); });
   };
 })();`;
 
@@ -353,6 +385,7 @@ export default function App() {
       inject('window.__thHttpBridge && window.__thHttpBridge.reject(' + id + ', ' + JSON.stringify('host not allowed: ' + host) + ')');
       return;
     }
+    const started = Date.now();
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = controller
       ? setTimeout(() => { try { controller.abort(); } catch (e) {} }, HTTP_BRIDGE_TIMEOUT_MS - 1000)
@@ -365,12 +398,14 @@ export default function App() {
       const body = await response.text();
       inject('window.__thHttpBridge && window.__thHttpBridge.resolve(' + id + ', ' + JSON.stringify(body) + ', ' + (response.status || 200) + ')');
     } catch (e) {
-      // The page falls back to this route only when WebKit refused the request, so
-      // an error here means both routes failed. Say so on the diagnostic line rather
-      // than leaving the picker reporting a bare "Error fetching forecast".
+      // This route leads now, so an error here is the whole story for the page. Name
+      // how long it took, then probe the control host so the line separates "this
+      // host is unreachable" from "the phone has no usable network" - the two need
+      // different fixes, and guessing between them has already cost three builds.
       const reason = String((e && e.message) || e);
-      setDiagnostic('weather lookup failed: ' + reason);
-      inject('window.__thHttpBridge && window.__thHttpBridge.reject(' + id + ', ' + JSON.stringify(reason) + ')');
+      inject('window.__thHttpBridge && window.__thHttpBridge.reject(' + id + ', ' + JSON.stringify('native: ' + reason) + ')');
+      const report = await probeControlHost();
+      setDiagnostic('weather failed in ' + (Date.now() - started) + ' ms: ' + reason + ' | ' + report);
     } finally {
       if (timer !== null) clearTimeout(timer);
     }
