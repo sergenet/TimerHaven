@@ -2,7 +2,7 @@
   "expo": {
     "name": "TimerHavenApp",
     "slug": "TimerHavenApp",
-    "version": "1.2.6",
+    "version": "1.2.7",
     "orientation": "portrait",
     "icon": "./assets/icon-clock-1024.png",
     "userInterfaceStyle": "light",

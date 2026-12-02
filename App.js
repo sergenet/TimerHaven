@@ -149,19 +149,26 @@ const PAGE_PROBE = `(function () {
   } catch (e) {}
 })();`;
 
-// WKWebView gives a page loaded from file:// an opaque origin, and it refuses the
-// cross-origin fetches that page makes: the weather tool's open-meteo lookups came
-// back as a network error on iPhone and iPad while the same page worked in the
-// Android app, whose Chromium WebView allows them. The request is made by the
-// native runtime instead, which answers through NSURLSession and has no CORS.
-// Only the weather endpoints are bridged, so nothing else about the payload's
-// networking changes.
+// The weather tool's open-meteo lookups run from a file:// page. WKWebView only
+// allows those when the WebView carries universal file access, which it does here;
+// with that in place WebKit reaches the hosts itself and answers with the body.
+// A bridge to the native runtime stays behind it as a fallback for the case where
+// WebKit refuses the request or stalls, but it is no longer the only route: routing
+// every lookup through it meant a bridge that never answered left the page
+// reporting "Error fetching forecast" after a 20 second wait.
 const HTTP_HOSTS = ['api.open-meteo.com', 'geocoding-api.open-meteo.com'];
+
+// The page waits no longer than this for a lookup to come back, in either route.
+const HTTP_NATIVE_TIMEOUT_MS = 6000;
+const HTTP_BRIDGE_TIMEOUT_MS = 10000;
 
 const HTTP_SHIM = `(function () {
   if (window.__thHttpBridge) return;
   var native = window.fetch;
   var hosts = ${JSON.stringify(HTTP_HOSTS)};
+  var nativeWait = ${HTTP_NATIVE_TIMEOUT_MS};
+  var bridgeWait = ${HTTP_BRIDGE_TIMEOUT_MS};
+  var canAbort = typeof AbortController === 'function';
   var seq = 0;
   var pending = {};
   function hostOf(url) {
@@ -173,7 +180,13 @@ const HTTP_SHIM = `(function () {
     for (var i = 0; i < hosts.length; i++) if (h === hosts[i]) return true;
     return false;
   }
-  function send(msg) { try { window.ReactNativeWebView.postMessage(JSON.stringify(msg)); } catch (e) {} }
+  function send(msg) {
+    try {
+      if (!window.ReactNativeWebView || typeof window.ReactNativeWebView.postMessage !== 'function') return false;
+      window.ReactNativeWebView.postMessage(JSON.stringify(msg));
+      return true;
+    } catch (e) { return false; }
+  }
   window.__thHttpBridge = {
     resolve: function (id, body, status) {
       var entry = pending[id];
@@ -194,19 +207,54 @@ const HTTP_SHIM = `(function () {
       entry.reject(new TypeError(message || 'Failed to fetch'));
     }
   };
-  window.fetch = function (input, init) {
-    var url = typeof input === 'string' ? input : (input && input.url) || '';
-    if (!bridged(url)) return native.apply(window, arguments);
+  // WebKit's own request, abandoned after nativeWait so a stalled DNS or TLS
+  // handshake cannot hold the page for longer than the picker reports it.
+  function viaWebKit(url, init) {
+    return new Promise(function (resolve, reject) {
+      var controller = canAbort ? new AbortController() : null;
+      var opts = {};
+      if (init) for (var key in init) opts[key] = init[key];
+      if (controller) opts.signal = controller.signal;
+      var timer = setTimeout(function () {
+        try { if (controller) controller.abort(); } catch (e) {}
+        reject(new TypeError('native fetch timed out'));
+      }, nativeWait);
+      var request;
+      try { request = native.call(window, url, opts); }
+      catch (e) { clearTimeout(timer); reject(e); return; }
+      Promise.resolve(request).then(function (response) {
+        clearTimeout(timer);
+        resolve(response);
+      }, function (error) {
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
+  }
+  // The bridge script is installed by the app next to this one, but if it is not
+  // on window yet the request is re-sent briefly rather than failing outright.
+  function deliver(msg, attempt) {
+    if (send(msg)) return;
+    if (attempt >= 20) return;
+    setTimeout(function () { deliver(msg, attempt + 1); }, 100);
+  }
+  // The app's runtime performs the same GET and hands the body back.
+  function viaRuntime(url) {
     return new Promise(function (resolve, reject) {
       var id = ++seq;
       pending[id] = { resolve: resolve, reject: reject, url: url };
-      send({ type: 'http:get', id: id, url: url });
+      deliver({ type: 'http:get', id: id, url: url }, 0);
       setTimeout(function () {
         if (!pending[id]) return;
         delete pending[id];
-        reject(new TypeError('request timed out'));
-      }, 20000);
+        reject(new TypeError('native bridge timed out'));
+      }, bridgeWait);
     });
+  }
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (!bridged(url)) return native.apply(window, arguments);
+    return viaWebKit(url, init).catch(function () { return viaRuntime(url); });
   };
 })();`;
 
@@ -305,13 +353,26 @@ export default function App() {
       inject('window.__thHttpBridge && window.__thHttpBridge.reject(' + id + ', ' + JSON.stringify('host not allowed: ' + host) + ')');
       return;
     }
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller
+      ? setTimeout(() => { try { controller.abort(); } catch (e) {} }, HTTP_BRIDGE_TIMEOUT_MS - 1000)
+      : null;
     try {
-      const response = await fetch(url, { headers: { Accept: 'application/json' } });
+      const response = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: controller ? controller.signal : undefined,
+      });
       const body = await response.text();
       inject('window.__thHttpBridge && window.__thHttpBridge.resolve(' + id + ', ' + JSON.stringify(body) + ', ' + (response.status || 200) + ')');
     } catch (e) {
-      const message = JSON.stringify(String((e && e.message) || e));
-      inject('window.__thHttpBridge && window.__thHttpBridge.reject(' + id + ', ' + message + ')');
+      // The page falls back to this route only when WebKit refused the request, so
+      // an error here means both routes failed. Say so on the diagnostic line rather
+      // than leaving the picker reporting a bare "Error fetching forecast".
+      const reason = String((e && e.message) || e);
+      setDiagnostic('weather lookup failed: ' + reason);
+      inject('window.__thHttpBridge && window.__thHttpBridge.reject(' + id + ', ' + JSON.stringify(reason) + ')');
+    } finally {
+      if (timer !== null) clearTimeout(timer);
     }
   }, []);
 
