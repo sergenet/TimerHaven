@@ -1,0 +1,39 @@
+name: Repo guards
+
+# Fails a pull request that adds editor backups, encoding-trial trees or
+# secret-shaped content.
+#
+# This is the server-side half of .githooks/pre-commit. The local hook only
+# runs in clones where core.hooksPath has been configured, so it protects the
+# person committing and nobody else. A pull request check is what actually
+# holds for everyone, including commits made in the browser or by tooling that
+# skips hooks.
+#
+# Both use the same file, so a new rule cannot land in one and miss the other.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The base branch has to be present for the diff below.
+          fetch-depth: 0
+
+      - name: Fetch the base branch
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags origin "${{ github.base_ref }}"
+
+      - name: Check the diff for backups and secrets
+        env:
+          GUARD_DIFF_ARGS: ${{ github.event_name == 'pull_request' && format('origin/{0}...HEAD', github.base_ref) || 'HEAD~1...HEAD' }}
+        run: |
+          chmod +x .githooks/pre-commit
+          sh .githooks/pre-commit

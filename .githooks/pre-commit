@@ -1,0 +1,129 @@
+#!/bin/sh
+#
+# Refuse to commit backups or credentials.
+#
+# .gitignore cannot help here: it never applies to files git already tracks,
+# and it says nothing about a secret pasted into a normal-looking file. This
+# gate looks at what is actually staged, so an editor backup, an .env file or
+# a pasted API key is caught at the moment it would enter history - which is
+# the only moment it is cheap to fix.
+#
+# A clean commit runs two git commands, one awk and two greps. The detailed
+# per-line scan only runs when the cheap grep finds something, because on
+# Windows each process spawn costs real time.
+#
+# Bypass for a genuine false positive:
+#   SKIP_SECRET_SCAN=1 git commit ...
+#
+# Install once per clone:
+#   git config core.hooksPath .githooks
+#
+# The same rules run in CI (.github/workflows/repo-guards.yml), which points
+# it at a pull request's diff instead of the index:
+#   GUARD_DIFF_ARGS='origin/main...HEAD' sh .githooks/pre-commit
+
+set -u
+
+if [ -n "${SKIP_SECRET_SCAN:-}" ]; then
+  echo "pre-commit: secret scan skipped (SKIP_SECRET_SCAN set)" >&2
+  exit 0
+fi
+
+# Which diff to inspect: the index for a commit, a commit range for CI.
+GUARD_DIFF_ARGS=${GUARD_DIFF_ARGS:---cached}
+
+# Files being added, copied, modified or renamed.
+staged=$(git diff --name-only --diff-filter=ACMR $GUARD_DIFF_ARGS)
+[ -z "$staged" ] && exit 0
+
+findings=$(mktemp 2>/dev/null || echo "./.git/pre-commit.$$")
+trap 'rm -f "$findings"' EXIT INT TERM
+: > "$findings"
+
+# ---------------------------------------------------------------- file names
+#
+# debug.keystore is the stock AOSP debug key: it ships in every Android SDK,
+# its password is public and it cannot sign a release, so it is allowed by
+# name. Every other keystore or key file is treated as signing material.
+printf '%s\n' "$staged" | awk '
+{
+  p = $0
+  low = tolower(p)
+
+  if (low ~ /\.(bak|orig|rej|swp|tmp)$/ || low ~ /~$/ || low ~ /(^|\/)\.ds_store$/) {
+    print p "\tbackup/temp file"; next
+  }
+  # "<name> - Copy.html", "<name> - Copy (2).html" - the Windows "save a copy"
+  # habit that left 35 duplicate pages and two stale .htaccess files in history.
+  if (p ~ / - Copy( \([0-9]+\))?\.[A-Za-z0-9]+$/) {
+    print p "\teditor backup (space dash Copy)"; next
+  }
+  # Intermediate encoding trials and encoding backup trees.
+  if (p ~ /(^|\/)(ar\/candidates|archive-candidates|enc-backup[^\/]*)\//) {
+    print p "\tencoding trial / backup tree"; next
+  }
+  # Templates carry no values, so they are fine.
+  if (p ~ /\.(example|sample|template)$/) next
+
+  if (p ~ /(^|\/)\.env($|\.)/) {
+    print p "\tenvironment file"; next
+  }
+  if (p ~ /TH_KEY|[Cc]redential|(^|\/)[^\/]*_key\.txt$/) {
+    print p "\tlooks like a credential file"; next
+  }
+  if (p ~ /\.(p8|p12|pfx|jks|keystore)$/) {
+    if (p !~ /(^|\/)android\/app\/debug\.keystore$/) print p "\tsigning material"
+    next
+  }
+}' >> "$findings"
+
+# ------------------------------------------------------------------- content
+#
+# Only lines this commit ADDS are considered: removing a secret has to stay
+# possible. Values read from the environment never match, because every rule
+# requires a quoted literal.
+COMBO="-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|sk_live_[0-9A-Za-z]{20,}|gh[pousr]_[0-9A-Za-z]{30,}|xox[baprs]-[0-9A-Za-z-]{10,}|(api[_-]?key|apikey|secret|token|password|passwd)[[:space:]]*[:=][[:space:]]*['\"][A-Za-z0-9_.+/=-]{12,}['\"]"
+
+if git diff $GUARD_DIFF_ARGS -U0 --diff-filter=ACMR | grep -E '^\+' | grep -qE -- "$COMBO"; then
+  git diff $GUARD_DIFF_ARGS -U0 --diff-filter=ACMR | awk '
+  /^\+\+\+ b\// { f = substr($0, 7); next }
+  /^\+/ {
+    l = substr($0, 2)
+    if (l ~ /-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/)
+      print f "\tpossible secret: private key block"
+    else if (l ~ /AKIA[0-9A-Z]{16}/)
+      print f "\tpossible secret: AWS access key id"
+    else if (l ~ /AIza[0-9A-Za-z_-]{35}/)
+      print f "\tpossible secret: Google API key"
+    else if (l ~ /sk_live_[0-9A-Za-z]{20,}/)
+      print f "\tpossible secret: Stripe live key"
+    else if (l ~ /gh[pousr]_[0-9A-Za-z]{30,}/)
+      print f "\tpossible secret: GitHub token"
+    else if (l ~ /xox[baprs]-[0-9A-Za-z-]{10,}/)
+      print f "\tpossible secret: Slack token"
+    else if (l ~ /(api[_-]?key|apikey|secret|token|password|passwd)[[:space:]]*[:=][[:space:]]*[\047"][A-Za-z0-9_.+\/=-]{12,}[\047"]/)
+      print f "\tpossible secret: hard-coded credential"
+  }' >> "$findings"
+fi
+
+if [ -s "$findings" ]; then
+  while IFS='	' read -r path reason; do
+    printf '  %-56s %s\n' "$path" "$reason" >&2
+  done < "$findings"
+
+  cat >&2 <<'EOF'
+
+pre-commit blocked this commit.
+
+Remove the file from the index (git rm --cached <path>), or move the value to
+the environment, then stage again. If the match is genuinely safe, re-run with:
+
+  SKIP_SECRET_SCAN=1 git commit ...
+
+A secret that already reached a commit must be rotated - deleting the commit
+does not help while the object is still fetchable.
+EOF
+  exit 1
+fi
+
+exit 0

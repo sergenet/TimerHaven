@@ -1,0 +1,4 @@
+# The pre-commit hook is a shell script. With core.autocrlf enabled git would
+# rewrite it to CRLF on checkout, and the "#!/bin/sh" line would then fail on
+# macOS and Linux. Pin it to LF so the guard keeps working in any clone.
+.githooks/** text eol=lf
