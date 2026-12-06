@@ -1,7 +1,7 @@
 {
   "name": "timerhavenapp",
   "license": "0BSD",
-  "version": "1.2.8",
+  "version": "1.2.9",
   "main": "index.js",
   "scripts": {
     "build:app": "node scripts/build-app-bundle.js",
