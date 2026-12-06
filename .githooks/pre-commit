@@ -23,9 +23,14 @@
 # Install once per clone:
 #   git config core.hooksPath .githooks
 #
-# The same rules run in CI (.github/workflows/repo-guards.yml), which points
-# it at a pull request's diff instead of the index:
+# The same rules run in CI (.github/workflows/repo-guards.yml) on every
+# branch push and pull request, pointing it at a commit range instead of the
+# index:
 #   GUARD_DIFF_ARGS='origin/main...HEAD' sh .githooks/pre-commit
+#
+# CI covers branch pushes too because only lines a range ADDS are inspected:
+# a secret already in the tree does not block unrelated work, while a new one
+# is caught before it can sit on a public branch.
 
 set -u
 

@@ -1,18 +1,28 @@
 name: Repo guards
 
-# Fails a pull request that adds editor backups, encoding-trial trees or
-# secret-shaped content.
+# Fails a push or a pull request that adds editor backups, encoding-trial
+# trees or secret-shaped content.
 #
 # This is the server-side half of .githooks/pre-commit. The local hook only
 # runs in clones where core.hooksPath has been configured, so it protects the
-# person committing and nobody else. A pull request check is what actually
+# person committing and nobody else. A server-side check is what actually
 # holds for everyone, including commits made in the browser or by tooling that
 # skips hooks.
 #
-# Both use the same file, so a new rule cannot land in one and miss the other.
+# It runs on every branch push, not just pull requests: a secret committed to
+# a throwaway branch is just as public as one on main, and those branches are
+# not covered by a required status check.
+#
+# Only lines a push ADDS are inspected, so removing a secret stays possible
+# and a secret that is already in the tree does not block unrelated work.
+#
+# Both this and the hook run the same file, so a new rule cannot land in one
+# and miss the other.
 
 on:
   pull_request:
+  push:
+    branches: ["**"]
   workflow_dispatch:
 
 permissions:
@@ -20,20 +30,53 @@ permissions:
 
 jobs:
   guards:
+    # A deleted branch has no tree to inspect; GitHub would hand us the
+    # default branch instead, which is not what was pushed.
+    if: ${{ github.event.deleted != true }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          # The base branch has to be present for the diff below.
+          # Full history: the push range below starts at an older commit.
           fetch-depth: 0
 
-      - name: Fetch the base branch
-        if: github.event_name == 'pull_request'
-        run: git fetch --no-tags origin "${{ github.base_ref }}"
+      - name: Work out which commits to inspect
+        id: range
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "pull_request" ]; then
+            git fetch --no-tags origin "$BASE_REF"
+            range="origin/$BASE_REF...HEAD"
+          elif [ "$EVENT" = "push" ]; then
+            # checkout only fetches the pushed ref, so the default branch has
+            # to be fetched to serve as the merge base for a new branch.
+            git fetch --no-tags origin \
+              "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+            if [ -n "$BEFORE" ] \
+               && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
+               && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+              # Ordinary push: everything added since the branch last moved.
+              range="$BEFORE...HEAD"
+            else
+              # New or force-pushed branch: everything not already on the
+              # default branch is new, so that is what gets scanned.
+              range="origin/$DEFAULT_BRANCH...HEAD"
+            fi
+          else
+            range="HEAD~1...HEAD"
+          fi
+          echo "Inspecting $range"
+          echo "args=$range" >> "$GITHUB_OUTPUT"
 
       - name: Check the diff for backups and secrets
         env:
-          GUARD_DIFF_ARGS: ${{ github.event_name == 'pull_request' && format('origin/{0}...HEAD', github.base_ref) || 'HEAD~1...HEAD' }}
+          GUARD_DIFF_ARGS: ${{ steps.range.outputs.args }}
         run: |
           chmod +x .githooks/pre-commit
           sh .githooks/pre-commit
