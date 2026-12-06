@@ -8,9 +8,14 @@
 # a pasted API key is caught at the moment it would enter history - which is
 # the only moment it is cheap to fix.
 #
-# A clean commit runs two git commands, one awk and two greps. The detailed
+# A clean commit runs two git commands, one awk and three greps. The detailed
 # per-line scan only runs when the cheap grep finds something, because on
 # Windows each process spawn costs real time.
+#
+# Credential names are matched case-insensitively on purpose. The first
+# version of this hook was case-sensitive and therefore walked straight past
+# both `const apiKey = "..."` and `'X-Contact-Secret': '...'` - a real key and
+# a live form secret that sat unnoticed in main for months.
 #
 # Bypass for a genuine false positive:
 #   SKIP_SECRET_SCAN=1 git commit ...
@@ -82,34 +87,60 @@ printf '%s\n' "$staged" | awk '
 # Only lines this commit ADDS are considered: removing a secret has to stay
 # possible. Values read from the environment never match, because every rule
 # requires a quoted literal.
-COMBO="-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|sk_live_[0-9A-Za-z]{20,}|gh[pousr]_[0-9A-Za-z]{30,}|xox[baprs]-[0-9A-Za-z-]{10,}|(api[_-]?key|apikey|secret|token|password|passwd)[[:space:]]*[:=][[:space:]]*['\"][A-Za-z0-9_.+/=-]{12,}['\"]"
+COMBO_TOKEN="-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|GOCSPX-[A-Za-z0-9_-]{20,}|sk_(live|test)_[0-9A-Za-z]{20,}|gh[pousr]_[0-9A-Za-z]{30,}|xox[baprs]-[0-9A-Za-z-]{10,}|hooks\.slack\.com/services/T[0-9A-Za-z/]{20,}|discord(app)?\.com/api/webhooks/[0-9]{15,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|exchangerate-api\.com/v6/[0-9a-f]{16,}"
 
-if git diff $GUARD_DIFF_ARGS -U0 --diff-filter=ACMR | grep -E '^\+' | grep -qE -- "$COMBO"; then
+# Deliberately case-insensitive: apiKey, API_KEY, Api-Key and 'X-Contact-Secret'
+# all name the same thing.
+COMBO_ASSIGN="(api[_-]?key|apikey|access[_-]?key|secret[_-]?key|client[_-]?secret|auth[_-]?key|secret|token|password|passwd|pwd)[\"']?[[:space:]]*[:=][[:space:]]*[\"'][A-Za-z0-9_.+/=-]{12,}[\"']"
+
+want_detail=0
+
+if git diff $GUARD_DIFF_ARGS -U0 --diff-filter=ACMR | grep -E '^\+' | grep -qE -- "$COMBO_TOKEN"; then
+  want_detail=1
+fi
+if git diff $GUARD_DIFF_ARGS -U0 --diff-filter=ACMR | grep -Ei '^\+' | grep -qEi -- "$COMBO_ASSIGN"; then
+  want_detail=1
+fi
+
+if [ "$want_detail" = 1 ]; then
   git diff $GUARD_DIFF_ARGS -U0 --diff-filter=ACMR | awk '
   /^\+\+\+ b\// { f = substr($0, 7); next }
   /^\+/ {
     l = substr($0, 2)
+    low = tolower(l)
     if (l ~ /-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/)
       print f "\tpossible secret: private key block"
     else if (l ~ /AKIA[0-9A-Z]{16}/)
       print f "\tpossible secret: AWS access key id"
     else if (l ~ /AIza[0-9A-Za-z_-]{35}/)
       print f "\tpossible secret: Google API key"
-    else if (l ~ /sk_live_[0-9A-Za-z]{20,}/)
-      print f "\tpossible secret: Stripe live key"
+    else if (l ~ /GOCSPX-[A-Za-z0-9_-]{20,}/)
+      print f "\tpossible secret: Google OAuth client secret"
+    else if (l ~ /sk_(live|test)_[0-9A-Za-z]{20,}/)
+      print f "\tpossible secret: Stripe key"
     else if (l ~ /gh[pousr]_[0-9A-Za-z]{30,}/)
       print f "\tpossible secret: GitHub token"
     else if (l ~ /xox[baprs]-[0-9A-Za-z-]{10,}/)
       print f "\tpossible secret: Slack token"
-    else if (l ~ /(api[_-]?key|apikey|secret|token|password|passwd)[[:space:]]*[:=][[:space:]]*[\047"][A-Za-z0-9_.+\/=-]{12,}[\047"]/)
+    else if (l ~ /hooks.slack.com\/services\/T[0-9A-Za-z/]{20,}/)
+      print f "\tpossible secret: Slack webhook URL"
+    else if (l ~ /discord(app)?\.com\/api\/webhooks\/[0-9]{15,}/)
+      print f "\tpossible secret: Discord webhook URL"
+    else if (l ~ /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\./)
+      print f "\tpossible secret: JSON Web Token"
+    else if (l ~ /SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/)
+      print f "\tpossible secret: SendGrid key"
+    else if (l ~ /exchangerate-api.com\/v6\/[0-9a-f]{16,}/)
+      print f "\tpossible secret: ExchangeRate-API key in URL"
+    else if (low ~ /(api[_-]?key|apikey|access[_-]?key|secret[_-]?key|client[_-]?secret|auth[_-]?key|secret|token|password|passwd|pwd)[\047"]?[ \t]*[:=][ \t]*[\047"][a-z0-9_.+\/=-]{12,}[\047"]/)
       print f "\tpossible secret: hard-coded credential"
   }' >> "$findings"
 fi
 
 if [ -s "$findings" ]; then
-  while IFS='	' read -r path reason; do
-    printf '  %-56s %s\n' "$path" "$reason" >&2
-  done < "$findings"
+  # awk rather than `read` with IFS='\t': sh does not expand \t in IFS, which
+  # used to mash the path and the reason into one truncated column.
+  awk -F'\t' '{ printf "  %-56s %s\n", $1, $2 }' "$findings" >&2
 
   cat >&2 <<'EOF'
 
