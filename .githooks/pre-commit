@@ -98,12 +98,17 @@ COMBO_TOKEN="-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----|AKIA[0-9A-Z]{1
 # all name the same thing.
 COMBO_ASSIGN="(api[_-]?key|apikey|access[_-]?key|secret[_-]?key|client[_-]?secret|auth[_-]?key|secret|token|password|passwd|pwd)[\"']?[[:space:]]*[:=][[:space:]]*[\"'][A-Za-z0-9_.+/=-]{12,}[\"']"
 
+# The contact form's X-Contact-Secret is not a credential: the page and every
+# app build have to carry it, so it is public by construction and only filters
+# naive bots. Lines that assign that one header are exempt by name - note the
+# exemption is the header, not the value, and nothing else gets to opt out.
 want_detail=0
 
 if git diff $GUARD_DIFF_ARGS -U0 --diff-filter=ACMR | grep -E '^\+' | grep -qE -- "$COMBO_TOKEN"; then
   want_detail=1
 fi
-if git diff $GUARD_DIFF_ARGS -U0 --diff-filter=ACMR | grep -Ei '^\+' | grep -qEi -- "$COMBO_ASSIGN"; then
+if git diff $GUARD_DIFF_ARGS -U0 --diff-filter=ACMR | grep -E '^\+' \
+  | grep -v 'X-Contact-Secret' | grep -qEi -- "$COMBO_ASSIGN"; then
   want_detail=1
 fi
 
@@ -113,6 +118,8 @@ if [ "$want_detail" = 1 ]; then
   /^\+/ {
     l = substr($0, 2)
     low = tolower(l)
+    # Public form token, see the note above COMBO_ASSIGN.
+    if (low ~ /x-contact-secret/) next
     if (l ~ /-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/)
       print f "\tpossible secret: private key block"
     else if (l ~ /AKIA[0-9A-Z]{16}/)
